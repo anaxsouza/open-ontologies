@@ -112,3 +112,36 @@ describe('warrantCounts', () => {
     expect(warrantCounts(nodes, resolved)).toEqual({ asserted: 0, certified: 1, rejected: 0 })
   })
 })
+
+// A research graph (research_graph.py view classes) beside the vocabulary it is written in.
+// Local change, 2026-11-29: the vocabulary is left out and every view class carries its kind.
+const RESEARCH: GraphView = {
+  classes: [
+    { iri: 'https://research.invalid/p/thesis/view' },
+    { iri: 'https://research.invalid/p/thesis/view/front/F1', label: 'F1' },
+    { iri: 'https://research.invalid/p/thesis/view/claim/C1', label: 'C1' },
+    { iri: 'https://research.invalid/ontology#Front', label: 'Front' },
+  ],
+  properties: [],
+  edges: [
+    { source: 'https://research.invalid/p/thesis/view/front/F1', target: 'https://research.invalid/p/thesis/view' },
+    { source: 'https://research.invalid/p/thesis/view/claim/C1', target: 'https://research.invalid/p/thesis/view/front/F1' },
+    { source: 'https://research.invalid/p/thesis/view/front/F1', target: 'https://research.invalid/ontology#Front' },
+  ],
+}
+
+describe('research graph', () => {
+  const live = { kind: 'live', file: 'thesis.ttl' } as const
+
+  it('draws only the view classes, each with its kind', () => {
+    const { nodes, links } = toGraphData(RESEARCH, live)
+    expect(nodes.map((n) => n.kind).sort()).toEqual(['claim', 'front', 'root'])
+    expect(links).toHaveLength(2)
+  })
+
+  it('leaves a graph with no view class whole and kindless', () => {
+    const { nodes } = toGraphData(NAMED_LIKE_TOOLS, live)
+    expect(nodes).toHaveLength(5)
+    expect(nodes.every((n) => n.kind === undefined)).toBe(true)
+  })
+})
