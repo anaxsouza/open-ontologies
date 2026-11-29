@@ -34,6 +34,7 @@ export const useEngine = create<EngineStore>((set, get) => ({
           await get().refreshStats();
           // Tell every mounted graph view to re-read the store
           setTimeout(notifyGraphChanged, 300);
+          watchStore();
           return;
         }
       } catch {
@@ -63,3 +64,35 @@ listen('engine-ready', () => {
 listen('engine-stopped', () => {
   useEngine.setState({ status: 'disconnected', error: 'Engine stopped' });
 });
+
+/**
+ * Redraw when the store changes from OUTSIDE the app (local change, 2026-11-29, step 5 of the
+ * owner's five): a research project reloaded into the engine by watch-and-run.sh, a script, or
+ * another client. The app's own edits already notify; nothing told it about anyone else's.
+ *
+ * Polls the engine's counts every few seconds and notifies on any change. Counts can in principle
+ * stay equal across a change of the same size, a miss the next real change corrects; a content
+ * hash would need a new engine endpoint, which this fork does not add. A failed poll is logged
+ * every time, never swallowed, and the poll goes on; the engine's own stop event sets the status.
+ */
+const WATCH_MS = 3000;
+let watching: ReturnType<typeof setInterval> | null = null;
+
+function watchStore() {
+  if (watching) return;
+  watching = setInterval(async () => {
+    if (useEngine.getState().status !== 'connected') return;
+    try {
+      const now = await mcp.getStats();
+      const before = useEngine.getState().stats;
+      const sig = (x: typeof before) => (x ? `${x.triples}/${x.classes}/${x.properties}/${x.individuals}` : '');
+      if (now && sig(now) !== sig(before)) {
+        useEngine.setState({ stats: now });
+        notifyGraphChanged();
+      }
+    } catch (e) {
+      console.error('Store watch: could not read the engine counts:', e);
+    }
+  }, WATCH_MS);
+}
+
