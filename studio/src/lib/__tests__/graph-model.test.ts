@@ -109,3 +109,23 @@ describe('instance neighbourhood', () => {
     expect(recs.every((r) => g2.nodes.has(r))).toBe(true);
   });
 });
+
+// Local change, 2026-11-29: a research graph keeps only its view classes, as the 3D view does.
+describe('buildSchema on a research graph', () => {
+  const V = 'https://research.invalid/p/thesis/view';
+  const classes = rows(['c', 'label'], [
+    [`<${V}>`, '"Project thesis"'], [`<${V}/front/F1>`, '"F1"'], [`<${V}/claim/C1>`, '"C1"'],
+    ['<https://research.invalid/ontology#Front>', '"Front"'],
+  ]);
+  const sub = rows(['s', 'o'], [[`<${V}/front/F1>`, `<${V}>`], [`<${V}/claim/C1>`, `<${V}/front/F1>`]]);
+  const props = rows(['p', 't', 'label', 'code'], [
+    ['<https://research.invalid/ontology#inFront>', `<${OWL}ObjectProperty>`, '"in front"', ''],
+  ]);
+  const dr = rows(['p', 'k', 'c'], [['<https://research.invalid/ontology#inFront>', '"r"', '<https://research.invalid/ontology#Front>']]);
+
+  it('leaves the vocabulary out', () => {
+    const s = buildSchema(classes, sub, props, dr);
+    expect([...s.classes.keys()].sort()).toEqual([V, `${V}/claim/C1`, `${V}/front/F1`]);
+    expect(s.classes.get(`${V}/claim/C1`)!.parents).toEqual([`${V}/front/F1`]);
+  });
+});
