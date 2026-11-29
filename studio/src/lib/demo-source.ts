@@ -1,3 +1,4 @@
+import type { ResearchRelation } from './research-view'
 export interface Document { id: string; title: string; text: string }
 export interface Claim { document: string; predicate: string; object: string }
 export interface Contradiction {
@@ -16,6 +17,11 @@ export interface GraphView {
   classes: { iri: string; label?: string }[]
   properties: { iri: string; label?: string }[]
   edges: { source: string; target: string; warrant?: Warrant }[]
+  /**
+   * Named relations between the records of a research graph (lib/research-view.ts), set only by
+   * the live source and only on a research graph (local change, 2026-11-29).
+   */
+  relations?: ResearchRelation[]
 }
 /**
  * Where an edge came from, and what is known about it.

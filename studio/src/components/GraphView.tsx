@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import cytoscape, { type Core, type ElementDefinition, type NodeSingular, type StylesheetStyle } from 'cytoscape';
 import dagre from 'cytoscape-dagre';
 import * as mcp from '../lib/mcp-client';
+import { buildRelations, kindOf, RELATIONS_QUERY, type ResearchRelation } from '../lib/research-view';
 import { onGraphChanged } from '../lib/graph-refresh';
 import { parseRows } from '../lib/sparql-rows';
 import type { Collection } from 'cytoscape';
@@ -99,6 +100,10 @@ const STYLE: StylesheetStyle[] = [
   { selector: 'edge.prop, edge.link', style: { label: 'data(label)' } },
   { selector: 'edge.prop', style: { 'line-color': '#a6e3a1', 'target-arrow-color': '#a6e3a1', color: '#a6e3a1' } },
   { selector: 'edge.prop, edge.link', style: { 'text-rotation': 'autorotate' } },
+  // Named research relations (2026-11-29, research-view.ts). An upward one points at the parent,
+  // which sits above, so its arrowhead is on the source end.
+  { selector: 'edge.rel', style: { label: 'data(label)', 'text-rotation': 'autorotate', 'line-color': '#94a3b8', 'target-arrow-color': '#94a3b8', color: '#bac2de' } },
+  { selector: 'edge.rel.up', style: { 'target-arrow-shape': 'none', 'source-arrow-shape': 'triangle', 'source-arrow-color': '#94a3b8' } },
   { selector: 'edge:loop', style: { 'loop-direction': '90deg', 'loop-sweep': '-60deg', 'control-point-step-size': 56, 'text-rotation': 'none' } },
   { selector: '.faded', style: { opacity: 0.18 } },
 ];
@@ -116,6 +121,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const [schema, setSchema] = useState<Schema | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<'schema' | 'instances'>('schema');
+  const [relations, setRelations] = useState<ResearchRelation[]>([]);
   const [lang, setLang] = useState('en');
   const [showFields, setShowFields] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -132,6 +138,15 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     try {
       const [c, s, p, d] = await Promise.all([Q.classes, Q.sub, Q.props, Q.domRange].map((q) => mcp.sparqlQuery(q)));
       const sc = buildSchema(parseRows(c), parseRows(s), parseRows(p), parseRows(d));
+      // A research graph also reads the named relations between its records (2026-11-29).
+      if ([...sc.classes.keys()].some((u) => kindOf(u) !== undefined)) {
+        const relRows = parseRows(await mcp.sparqlQuery(RELATIONS_QUERY))
+          .map((r) => Object.fromEntries(Object.entries(r).map(([k, t]) => [k, t.value])));
+        const parents = [...sc.classes.values()].flatMap((ci) => ci.parents.map((p) => [ci.uri, p] as [string, string]));
+        setRelations(buildRelations(relRows, parents));
+      } else {
+        setRelations([]);
+      }
       setSchema(sc);
       setLang((cur) => (sc.langs.includes(cur) || sc.langs.length === 0 ? cur : sc.langs.includes('en') ? 'en' : sc.langs[0]));
     } catch (e) {
@@ -221,9 +236,9 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const elements = useMemo(() => {
     if (!schema) return [];
     return mode === 'schema'
-      ? schemaElements(schema, { lang, expanded, showFields, focus: focusOn ? focus : null })
+      ? schemaElements(schema, { lang, expanded, showFields, focus: focusOn ? focus : null, relations })
       : instElements(inst, schema, lang);
-  }, [schema, mode, lang, expanded, showFields, focus, focusOn, inst]);
+  }, [schema, mode, lang, expanded, showFields, focus, focusOn, inst, relations]);
 
   // Keep latest handlers reachable from cytoscape listeners bound once.
   const handlers = useRef({ onNodeSelect, expand, setExpanded, setFocus, setInst });

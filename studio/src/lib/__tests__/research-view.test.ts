@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest'
+import { buildRelations, kindOf, relationLabel } from '../research-view'
+import { toGraphData } from '../graph3d-model'
+import { buildSchema, schemaElements } from '../graph-model'
+import { parseRows } from '../sparql-rows'
+
+// Research graphs as research_graph.py writes them (local to the fork, 2026-11-29).
+const V = 'https://research.invalid/p/thesis/view'
+const RL = 'https://research.invalid/ontology#'
+const E1 = `${V}/experiment/E1`, R1 = `${V}/result/R1`, R2 = `${V}/result/R2`, C1 = `${V}/claim/C1`
+
+describe('kindOf', () => {
+  it('reads the kind from a view IRI and knows the root', () => {
+    expect(kindOf(R1)).toBe('result')
+    expect(kindOf(V)).toBe('root')
+    expect(kindOf(`${RL}Result`)).toBeUndefined()
+  })
+})
+
+describe('buildRelations', () => {
+  const rows = [
+    { a: R1, p: `${RL}resultOf`, b: E1 }, { a: E1, p: `${RL}hasResult`, b: R1 },
+    { a: C1, p: `${RL}supportedBy`, b: R1 }, { a: R1, p: `${RL}supports`, b: C1 },
+    { a: C1, p: `${RL}supportedBy`, b: R2 }, { a: R2, p: `${RL}supports`, b: C1 },
+  ]
+  const parents: [string, string][] = [[R1, E1], [C1, R1]]
+
+  it('keeps one relation per pair, the one reading child to parent', () => {
+    const rels = buildRelations(rows, parents)
+    expect(rels).toHaveLength(3)
+    expect(rels.find((r) => r.from === R1 && r.to === E1)).toMatchObject({ label: 'result of', upward: true })
+    expect(rels.find((r) => r.from === C1 && r.to === R1)).toMatchObject({ label: 'supported by', upward: true })
+  })
+
+  it('keeps a relation outside the hierarchy, by the first predicate', () => {
+    const r = buildRelations(rows, parents).find((x) => [x.from, x.to].includes(R2))!
+    expect(r).toMatchObject({ from: C1, to: R2, label: 'supported by', upward: false })
+  })
+
+  it('names a predicate in words', () => {
+    expect(relationLabel(`${RL}inFront`)).toBe('in front')
+  })
+})
+
+describe('3D view with relations', () => {
+  it('puts the named relation in place of the unnamed hierarchy edge', () => {
+    const { links } = toGraphData({
+      classes: [{ iri: E1 }, { iri: R1 }],
+      properties: [],
+      edges: [{ source: R1, target: E1 }],
+      relations: [{ from: R1, to: E1, label: 'result of', upward: true }],
+    }, { kind: 'live', file: 'thesis.ttl' })
+    expect(links).toEqual([{ source: R1, target: E1, warrant: 'asserted', label: 'result of' }])
+  })
+})
+
+describe('Graph view with relations', () => {
+  const rows = (vars: string[], data: string[][]) => parseRows(JSON.stringify({
+    variables: vars,
+    results: data.map((r) => Object.fromEntries(vars.map((v, i) => [v, r[i]]).filter(([, x]) => x !== ''))),
+  }))
+  const s = buildSchema(
+    rows(['c', 'label'], [[`<${E1}>`, '"E1"'], [`<${R1}>`, '"R1"']]),
+    rows(['s', 'o'], [[`<${R1}>`, `<${E1}>`]]),
+    rows(['p', 't', 'label', 'code'], []),
+    rows(['p', 'k', 'c'], []),
+  )
+
+  it('draws the relation, parent above, instead of the subclass edge', () => {
+    const edges = schemaElements(s, {
+      lang: 'en', expanded: new Set(), showFields: false, focus: null,
+      relations: [{ from: R1, to: E1, label: 'result of', upward: true }],
+    }).filter((e) => e.group === 'edges')
+    expect(edges).toHaveLength(1)
+    expect(edges[0].data).toMatchObject({ source: E1, target: R1, label: 'result of', kind: 'rel' })
+    expect(edges[0].classes).toBe('rel up')
+  })
+})

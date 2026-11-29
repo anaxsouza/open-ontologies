@@ -1,6 +1,7 @@
 import type { Chunk, Claim, Contradiction, Decision, DemoSource, Document, GraphView } from './demo-source'
 import { sparqlQuery, callTool } from './mcp-client'
 import { parseRows } from './sparql-rows'
+import { buildRelations, kindOf, RELATIONS_QUERY } from './research-view'
 
 export interface LiveDeps {
   sparqlQuery: typeof sparqlQuery
@@ -117,10 +118,18 @@ export function createLiveSource(deps: LiveDeps): DemoSource {
         if (!seen) classes.set(r.c, r.l ? { iri: r.c, label: r.l } : { iri: r.c })
         else if (!seen.label && r.l) seen.label = r.l
       }
+      const edges = subRows.map((r) => ({ source: r.a, target: r.b }))
+      // A research graph also carries the named relations between its records (local change,
+      // 2026-11-29; see research-view.ts). One extra query, run only when view classes are present.
+      if (![...classes.keys()].some((iri) => kindOf(iri) !== undefined)) {
+        return { classes: [...classes.values()], properties: [], edges }
+      }
+      const relRows = await deps.sparqlQuery(RELATIONS_QUERY).then(rows)
       return {
         classes: [...classes.values()],
         properties: [],
-        edges: subRows.map((r) => ({ source: r.a, target: r.b })),
+        edges,
+        relations: buildRelations(relRows, edges.map((e) => [e.source, e.target] as [string, string])),
       }
     },
 
