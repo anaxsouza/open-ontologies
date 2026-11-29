@@ -3,6 +3,7 @@ import { parseRows } from '../sparql-rows';
 import {
   buildSchema, expandInstGraph, explodeGroup, instElements, schemaElements, seedInstGraph, type NodeInfo,
 } from '../graph-model';
+import { KIND_COLOR } from '../research-view';
 
 const EX = 'http://example.org/o#';
 const iri = (l: string) => `<${EX}${l}>`;
@@ -127,5 +128,14 @@ describe('buildSchema on a research graph', () => {
     const s = buildSchema(classes, sub, props, dr);
     expect([...s.classes.keys()].sort()).toEqual([V, `${V}/claim/C1`, `${V}/front/F1`]);
     expect(s.classes.get(`${V}/claim/C1`)!.parents).toEqual([`${V}/front/F1`]);
+  });
+
+  it('colours and groups each record by its kind, as the 3D view does', () => {
+    const s = buildSchema(classes, sub, props, dr);
+    const nodes = schemaElements(s, { lang: 'en', expanded: new Set(), showFields: false, focus: null })
+      .filter((e) => e.group === 'nodes');
+    const front = nodes.find((e) => e.data.id === `${V}/front/F1`)!;
+    expect(front.data.color).toBe(KIND_COLOR.front);
+    expect(front.data.group).toBe('front');
   });
 });
