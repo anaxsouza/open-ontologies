@@ -24,6 +24,24 @@ export interface GNode {
   fz?: number;
   /** Which connected piece of the ontology this class belongs to. */
   comp?: number;
+  /** Research record kind (see kindOf); set only on a research graph. */
+  kind?: string;
+}
+
+/**
+ * The record kind of a research view class, or undefined for any other class.
+ *
+ * Local change (2026-11-29). research_graph.py (research-methods) mirrors a research project's
+ * records as view classes at `.../view/<kind>/<id>` under a root `.../view`, because this view
+ * draws classes only. The kind is read from that IRI, so colouring needs no query or engine
+ * change. A graph holding any view class is a research graph: there only the view classes are
+ * drawn, and the vocabulary (rl:, PROV) is left out — the owner saw it drawn dim and asked for it
+ * out, as it is the frame, not the research. Every other graph is drawn whole, as upstream does.
+ */
+export function kindOf(iri: string): string | undefined {
+  const m = /\/view\/([a-z]+)\//.exec(iri);
+  if (m) return m[1];
+  return /\/view$/.test(iri) ? 'root' : undefined;
 }
 
 /** A node as the force simulation mutates it. */
@@ -168,13 +186,18 @@ function roleOf(name: string, origin: GraphOrigin): NodeRole {
 }
 
 export function toGraphData(graph: GraphView, origin: GraphOrigin): { nodes: GNode[]; links: GLink[] } {
-  const nodes: GNode[] = graph.classes.map((c) => {
+  const research = graph.classes.some((c) => kindOf(c.iri) !== undefined);
+  const classes = research ? graph.classes.filter((c) => kindOf(c.iri) !== undefined) : graph.classes;
+  const nodes: GNode[] = classes.map((c) => {
     const name = c.label || short(c.iri);
     const role = roleOf(name, origin);
     const pin = role === 'class' ? undefined : PIPELINE[name];
-    return pin
+    const kind = research ? kindOf(c.iri) : undefined;
+    const node: GNode = pin
       ? { id: c.iri, name, val: 3, role, fx: pin[0], fy: pin[1], fz: pin[2] }
       : { id: c.iri, name, val: 3, role };
+    if (kind) node.kind = kind;
+    return node;
   });
   const known = new Set(nodes.map((n) => n.id));
   const links = graph.edges

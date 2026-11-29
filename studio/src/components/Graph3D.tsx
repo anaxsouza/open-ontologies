@@ -44,6 +44,29 @@ const LEAN_COLOR = '#34d399';
 const ROLE_COLOR: Record<NodeRole, string> = { kernel: LEAN_COLOR, tool: TOOL_COLOR, class: NODE_COLOR };
 const ROLE_VAL: Record<NodeRole, number> = { kernel: 22, tool: 9, class: 2.2 };
 
+/**
+ * One colour per research record kind (local change, 2026-11-29; kinds from kindOf in
+ * graph3d-model.ts). The owner chose to grow this 3D view in small steps instead of a separate
+ * flow view; step one is colour alone, so layout, sizes and links stay upstream's. Hues follow the
+ * spine (question -> side -> front -> experiment -> result -> verdict, claims on results); a rule
+ * failure is the only red. Rejected for now: colouring by qualifiers (status, epistemic level).
+ */
+const KIND_COLOR: Record<string, string> = {
+  question: '#facc15',
+  side: '#c4b5fd',
+  front: '#38bdf8',
+  experiment: '#34d399',
+  result: '#fb923c',
+  verdict: '#e879f9',
+  claim: '#f8fafc',
+  failure: '#ef4444',
+  root: '#94a3b8',
+};
+const KIND_LABEL: Record<string, string> = {
+  question: 'research question', side: 'perimeter side', front: 'front', experiment: 'experiment',
+  result: 'result', verdict: 'verdict', claim: 'claim', failure: 'rule failure', root: 'project',
+};
+
 const LINK_COLOR: Record<Warrant, string> = {
   asserted: '#475569',
   certified: '#34d399',
@@ -140,7 +163,10 @@ export function Graph3D({ graph, origin, onNodeSelect }: {
             backgroundColor="#020617"
             showNavInfo={false}
             nodeLabel={(n) => `<div style="font-family:ui-monospace,monospace;font-size:12px;color:#e0f2fe;background:rgba(2,6,23,.92);padding:3px 7px;border:1px solid #334155;border-radius:4px">${(n as GNode).name}</div>`}
-            nodeColor={(n) => ROLE_COLOR[(n as GNode).role]}
+            nodeColor={(n) => {
+              const g = n as GNode;
+              return g.kind ? KIND_COLOR[g.kind] ?? NODE_COLOR : ROLE_COLOR[g.role];
+            }}
             nodeVal={(n) => ROLE_VAL[(n as GNode).role]}
             nodeOpacity={0.95}
             nodeResolution={16}
@@ -158,6 +184,7 @@ export function Graph3D({ graph, origin, onNodeSelect }: {
             }}
           />
           <Legend counts={warrantCounts(data.nodes, data.links)} links={data.links} origin={origin} />
+          <KindLegend nodes={data.nodes} />
         </>
       )}
     </div>
@@ -219,6 +246,31 @@ function Legend({ counts, links, origin }: {
           their verdicts are oracle opinions, never certificates.
         </div>
       )}
+    </div>
+  );
+}
+
+/**
+ * Key for the research record kinds, counted from the nodes on screen. Top left, because upstream's
+ * edge legend holds the bottom left. Absent on a graph that is not a research graph.
+ */
+function KindLegend({ nodes }: { nodes: GNode[] }) {
+  const count = new Map<string, number>();
+  for (const n of nodes) if (n.kind) count.set(n.kind, (count.get(n.kind) ?? 0) + 1);
+  if (count.size === 0) return null;
+  const order = Object.keys(KIND_COLOR).filter((k) => count.has(k));
+  return (
+    <div
+      className="absolute left-4 top-4 rounded-lg px-3 py-2 text-xs"
+      style={{ background: 'rgba(2,6,23,.9)', border: '1px solid #1e293b', lineHeight: 1.7 }}
+    >
+      {order.map((k) => (
+        <div key={k} className="flex items-center gap-2">
+          <span style={{ width: 9, height: 9, borderRadius: 9, display: 'inline-block', background: KIND_COLOR[k] }} />
+          <span style={{ color: '#cbd5e1', width: 130 }}>{KIND_LABEL[k] ?? k}</span>
+          <span style={{ color: '#64748b', textAlign: 'right', width: 24 }}>{count.get(k)}</span>
+        </div>
+      ))}
     </div>
   );
 }
