@@ -155,6 +155,22 @@ pub fn get_engine_port() -> u16 {
 pub fn spawn_engine(app: &tauri::AppHandle) -> Result<(), String> {
     let binary = resolve_engine_binary()?;
     let port = engine_port();
+    // Attach instead of killing (local change, 2026-11-28): an engine that already ACCEPTS
+    // connections on the port is a live engine someone started on purpose (by hand, or a feed that
+    // loaded a graph into it), not a stale one. On this Mac the engine the app spawns can hang inside
+    // dyld before it ever binds, so the only working setup was an engine started from a terminal —
+    // which clear_stale_port then killed on every launch. A hung engine never binds, so it still
+    // falls through to the old kill-and-spawn path.
+    let addr: std::net::SocketAddr = format!("127.0.0.1:{port}").parse().map_err(|e| format!("bad address: {e}"))?;
+    if std::net::TcpStream::connect_timeout(&addr, std::time::Duration::from_millis(500)).is_ok() {
+        eprintln!("[engine] attaching to the engine already listening on {port}");
+        let app_handle = app.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(500));
+            let _ = app_handle.emit("engine-ready", true);
+        });
+        return Ok(());
+    }
     clear_stale_port(port);
     std::thread::sleep(std::time::Duration::from_millis(300));
 
