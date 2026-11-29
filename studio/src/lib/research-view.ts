@@ -98,3 +98,50 @@ export function buildRelations(rows: Record<string, string>[], parents: [string,
     .map((x) => ({ from: x.a, to: x.b, label: relationLabel(x.p), upward: x.up }))
     .sort((x, y) => (x.from + x.to).localeCompare(y.from + y.to));
 }
+
+// --------------------------------------------------------------------- states (step 3, 2026-11-29)
+
+/**
+ * Where each judged record stands with the owner, so a glance shows where he has to act.
+ *
+ * Read from the graph, never from the free-text `status` literal: a verdict is accepted or rejected
+ * by the owner's word that decided it (rl:Acceptance "aceito" / rl:Rejection "rejeito, porque");
+ * a result takes its verdict's state and, with none, awaits him (the method's rule I1); a claim is
+ * accepted by his acceptance and awaits him otherwise. Other kinds carry no state. A record with
+ * both words is drawn rejected, the louder of the two. Only `awaiting` and `rejected` are marked:
+ * accepted is the quiet default, so the marks point at what needs him.
+ */
+export type ResearchState = 'accepted' | 'rejected' | 'awaiting';
+
+export const STATES_QUERY = `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX rl: <https://research.invalid/ontology#>
+SELECT ?v ?word WHERE {
+  ?v rdfs:seeAlso ?r . FILTER(CONTAINS(STR(?v), "/view/"))
+  { ?r rl:decidedBy ?w } UNION { ?r rl:acceptedBy ?w } UNION { ?r rl:judgedBy ?d . ?d rl:decidedBy ?w }
+  ?w a ?word . FILTER(?word IN (rl:Acceptance, rl:Rejection))
+}`;
+
+const JUDGED = new Set(['result', 'verdict', 'claim']);
+
+export const STATE_COLOR: Record<'awaiting' | 'rejected', string> = { awaiting: '#f59e0b', rejected: '#ef4444' };
+export const STATE_LABEL: Record<'awaiting' | 'rejected', string> = {
+  awaiting: 'awaiting your verdict', rejected: 'rejected',
+};
+
+/** State per view class, for the judged kinds among `views`. `rows` are plain values ({v, word}). */
+export function buildStates(views: string[], rows: Record<string, string>[]): Record<string, ResearchState> {
+  const words = new Map<string, Set<string>>();
+  for (const r of rows) {
+    if (!r.v || !r.word) continue;
+    if (!words.has(r.v)) words.set(r.v, new Set());
+    words.get(r.v)!.add(r.word.slice(r.word.lastIndexOf('#') + 1));
+  }
+  const out: Record<string, ResearchState> = {};
+  for (const v of views) {
+    const k = kindOf(v);
+    if (!k || !JUDGED.has(k)) continue;
+    const w = words.get(v);
+    out[v] = w?.has('Rejection') ? 'rejected' : w?.has('Acceptance') ? 'accepted' : 'awaiting';
+  }
+  return out;
+}

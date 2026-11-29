@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import cytoscape, { type Core, type ElementDefinition, type NodeSingular, type StylesheetStyle } from 'cytoscape';
 import dagre from 'cytoscape-dagre';
 import * as mcp from '../lib/mcp-client';
-import { buildRelations, kindOf, RELATIONS_QUERY, type ResearchRelation } from '../lib/research-view';
+import { buildRelations, buildStates, kindOf, RELATIONS_QUERY, STATE_COLOR, STATE_LABEL, STATES_QUERY, type ResearchRelation, type ResearchState } from '../lib/research-view';
 import { onGraphChanged } from '../lib/graph-refresh';
 import { parseRows } from '../lib/sparql-rows';
 import type { Collection } from 'cytoscape';
@@ -87,6 +87,10 @@ const STYLE: StylesheetStyle[] = [
   { selector: 'edge.link', style: { 'font-size': 12 } },
   { selector: 'node.inst.root', style: { 'border-width': 4, 'font-weight': 'bold', 'background-color': '#313244' } },
   { selector: 'node.group', style: { 'border-style': 'dashed', 'background-color': '#181825' } },
+  // Research records that need the owner (2026-11-29, research-view.ts). Before
+  // node:selected, so a selected record still shows as selected.
+  { selector: 'node.state-awaiting', style: { 'border-color': STATE_COLOR.awaiting, 'border-width': 3, 'border-style': 'dashed' } },
+  { selector: 'node.state-rejected', style: { 'border-color': STATE_COLOR.rejected, 'border-width': 3 } },
   { selector: 'node:selected', style: { 'border-color': '#ffffff', 'border-width': 4 } },
   { selector: 'edge', style: {
     width: 1.4, 'curve-style': 'bezier', 'line-color': '#7f849c', 'target-arrow-color': '#7f849c',
@@ -122,6 +126,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const [error, setError] = useState<string | null>(null);
   const [mode, setMode] = useState<'schema' | 'instances'>('schema');
   const [relations, setRelations] = useState<ResearchRelation[]>([]);
+  const [states, setStates] = useState<Record<string, ResearchState>>({});
   const [lang, setLang] = useState('en');
   const [showFields, setShowFields] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -140,12 +145,15 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       const sc = buildSchema(parseRows(c), parseRows(s), parseRows(p), parseRows(d));
       // A research graph also reads the named relations between its records (2026-11-29).
       if ([...sc.classes.keys()].some((u) => kindOf(u) !== undefined)) {
-        const relRows = parseRows(await mcp.sparqlQuery(RELATIONS_QUERY))
+        const plain = (raw: string) => parseRows(raw)
           .map((r) => Object.fromEntries(Object.entries(r).map(([k, t]) => [k, t.value])));
+        const [relRows, stateRows] = await Promise.all([RELATIONS_QUERY, STATES_QUERY].map((q) => mcp.sparqlQuery(q).then(plain)));
         const parents = [...sc.classes.values()].flatMap((ci) => ci.parents.map((p) => [ci.uri, p] as [string, string]));
         setRelations(buildRelations(relRows, parents));
+        setStates(buildStates([...sc.classes.keys()], stateRows));
       } else {
         setRelations([]);
+        setStates({});
       }
       setSchema(sc);
       setLang((cur) => (sc.langs.includes(cur) || sc.langs.length === 0 ? cur : sc.langs.includes('en') ? 'en' : sc.langs[0]));
@@ -236,9 +244,9 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const elements = useMemo(() => {
     if (!schema) return [];
     return mode === 'schema'
-      ? schemaElements(schema, { lang, expanded, showFields, focus: focusOn ? focus : null, relations })
+      ? schemaElements(schema, { lang, expanded, showFields, focus: focusOn ? focus : null, relations, states })
       : instElements(inst, schema, lang);
-  }, [schema, mode, lang, expanded, showFields, focus, focusOn, inst, relations]);
+  }, [schema, mode, lang, expanded, showFields, focus, focusOn, inst, relations, states]);
 
   // Keep latest handlers reachable from cytoscape listeners bound once.
   const handlers = useRef({ onNodeSelect, expand, setExpanded, setFocus, setInst });
@@ -313,7 +321,13 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     // Past the palette size colours repeat, and a legend would mislead;
     // instance cards name their type on the second line anyway.
     if (seen.size > PALETTE.length) return [];
-    return [...seen].map(([label, color]) => ({ label, color })).sort((a, b) => a.label.localeCompare(b.label, lang));
+    const kinds = [...seen].map(([label, color]) => ({ label, color })).sort((a, b) => a.label.localeCompare(b.label, lang));
+    // The marks for research records that need the owner, with how many carry each (2026-11-29).
+    const marks = (['awaiting', 'rejected'] as const).flatMap((st) => {
+      const n = elements.filter((e) => e.group === 'nodes' && String(e.classes ?? '').includes(`state-${st}`)).length;
+      return n > 0 ? [{ label: `${STATE_LABEL[st]} (${n})`, color: STATE_COLOR[st] }] : [];
+    });
+    return [...kinds, ...marks];
   }, [elements, lang]);
 
   return (

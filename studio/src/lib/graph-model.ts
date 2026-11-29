@@ -7,7 +7,7 @@
  * rows the engine returns.
  */
 import { localName, type Row } from './sparql-rows';
-import { kindColor, kindLabel, kindOf, type ResearchRelation } from './research-view';
+import { kindColor, kindLabel, kindOf, type ResearchRelation, type ResearchState } from './research-view';
 
 export type Label = { value: string; lang?: string };
 
@@ -180,6 +180,8 @@ export interface SchemaViewOpts {
   maxFields?: number;
   /** Named relations of a research graph (research-view.ts); drawn in the hierarchy's place. */
   relations?: ResearchRelation[];
+  /** Where each judged research record stands with the owner (research-view.ts). */
+  states?: Record<string, ResearchState>;
 }
 
 /** Classes as cards; subclass and object-property links as edges. */
@@ -220,7 +222,8 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
       data: { id: uri, uri, name, label, kind: 'class', ...(kindOf(uri)
         ? { color: kindColor(kindOf(uri)!), group: kindLabel(kindOf(uri)!) }
         : { color: colorOf(s, uri, palette), group: groupOf(s, uri, o.lang) }) },
-      classes: open ? 'card open' : 'card',
+      // A research record that awaits the owner, or that he rejected, is marked (2026-11-29).
+      classes: [open ? 'card open' : 'card', ...(o.states?.[uri] && o.states[uri] !== 'accepted' ? [`state-${o.states[uri]}`] : [])].join(' '),
     });
   }
   // A named research relation replaces the unnamed subclass edge between the same two records

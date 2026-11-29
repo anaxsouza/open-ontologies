@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import ForceGraph3D from 'react-force-graph-3d';
+import * as THREE from 'three';
 import type { GraphView, Warrant } from '../lib/demo-source';
-import { kindColor, kindLabel, KIND_COLOR } from '../lib/research-view';
+import { kindColor, kindLabel, KIND_COLOR, STATE_COLOR, STATE_LABEL } from '../lib/research-view';
 import { emptyGraphText, legendParts, type GraphOrigin } from '../lib/graph-legend';
 import {
   componentCentres, short, toGraphData, warrantCounts,
@@ -44,6 +45,41 @@ const LEAN_COLOR = '#34d399';
 /** Colour and size by what a node is (graph3d-model.ts), never by its name (#424). */
 const ROLE_COLOR: Record<NodeRole, string> = { kernel: LEAN_COLOR, tool: TOOL_COLOR, class: NODE_COLOR };
 const ROLE_VAL: Record<NodeRole, number> = { kernel: 22, tool: 9, class: 2.2 };
+
+/** The library's default: a node's sphere radius is cbrt(val) * NODE_REL_SIZE. */
+const NODE_REL_SIZE = 4;
+
+/** The value a node is sized by. */
+function valOf(g: GNode): number {
+  return ROLE_VAL[g.role];
+}
+
+/**
+ * A ring around a research record that needs the owner (step 3, 2026-11-29): amber while it
+ * awaits his verdict, red once rejected; accepted records carry none. A sprite, so it faces the
+ * camera from every angle; one material per colour, shared by every ring of that colour.
+ */
+const ringMaterials = new Map<string, THREE.SpriteMaterial>();
+function ringSprite(color: string, radius: number): THREE.Sprite {
+  let m = ringMaterials.get(color);
+  if (!m) {
+    const c = document.createElement('canvas');
+    c.width = c.height = 128;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Graph3D: no 2D canvas context for the state ring');
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.arc(64, 64, 52, 0, Math.PI * 2);
+    ctx.stroke();
+    m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
+    ringMaterials.set(color, m);
+  }
+  const sprite = new THREE.Sprite(m);
+  const d = radius * 2 * 1.9;
+  sprite.scale.set(d, d, 1);
+  return sprite;
+}
 
 const LINK_COLOR: Record<Warrant, string> = {
   asserted: '#475569',
@@ -147,7 +183,14 @@ export function Graph3D({ graph, origin, onNodeSelect }: {
               const g = n as GNode;
               return g.kind ? kindColor(g.kind) : ROLE_COLOR[g.role];
             }}
-            nodeVal={(n) => ROLE_VAL[(n as GNode).role]}
+            nodeVal={(n) => valOf(n as GNode)}
+            nodeRelSize={NODE_REL_SIZE}
+            nodeThreeObjectExtend
+            nodeThreeObject={(n) => {
+              const g = n as GNode;
+              if (g.state !== 'awaiting' && g.state !== 'rejected') return undefined as never;
+              return ringSprite(STATE_COLOR[g.state], Math.cbrt(valOf(g)) * NODE_REL_SIZE);
+            }}
             nodeOpacity={0.95}
             nodeResolution={16}
             // A research relation names itself on hover (2026-11-29); other links carry no name.
@@ -241,6 +284,9 @@ function Legend({ counts, links, origin }: {
 function KindLegend({ nodes }: { nodes: GNode[] }) {
   const count = new Map<string, number>();
   for (const n of nodes) if (n.kind) count.set(n.kind, (count.get(n.kind) ?? 0) + 1);
+  const marked = (['awaiting', 'rejected'] as const)
+    .map((st) => ({ st, n: nodes.filter((x) => x.state === st).length }))
+    .filter((x) => x.n > 0);
   if (count.size === 0) return null;
   const known = Object.keys(KIND_COLOR);
   const order = [...known.filter((k) => count.has(k)), ...[...count.keys()].filter((k) => !known.includes(k)).sort()];
@@ -254,6 +300,13 @@ function KindLegend({ nodes }: { nodes: GNode[] }) {
           <span style={{ width: 9, height: 9, borderRadius: 9, display: 'inline-block', background: kindColor(k) }} />
           <span style={{ color: '#cbd5e1', width: 130 }}>{kindLabel(k)}</span>
           <span style={{ color: '#64748b', textAlign: 'right', width: 24 }}>{count.get(k)}</span>
+        </div>
+      ))}
+      {marked.map(({ st, n }) => (
+        <div key={st} className="flex items-center gap-2" style={{ marginTop: 2 }}>
+          <span style={{ width: 9, height: 9, borderRadius: 9, display: 'inline-block', border: `2px solid ${STATE_COLOR[st]}` }} />
+          <span style={{ color: '#cbd5e1', width: 130 }}>{STATE_LABEL[st]}</span>
+          <span style={{ color: '#64748b', textAlign: 'right', width: 24 }}>{n}</span>
         </div>
       ))}
     </div>

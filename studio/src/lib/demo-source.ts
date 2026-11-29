@@ -1,4 +1,4 @@
-import type { ResearchRelation } from './research-view'
+import type { ResearchRelation, ResearchState } from './research-view'
 export interface Document { id: string; title: string; text: string }
 export interface Claim { document: string; predicate: string; object: string }
 export interface Contradiction {
@@ -22,6 +22,8 @@ export interface GraphView {
    * the live source and only on a research graph (local change, 2026-11-29).
    */
   relations?: ResearchRelation[]
+  /** Where each judged record stands with the owner (research-view.ts), on a research graph only. */
+  states?: Record<string, ResearchState>
 }
 /**
  * Where an edge came from, and what is known about it.
