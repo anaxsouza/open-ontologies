@@ -41,7 +41,13 @@ export interface SimNode extends GNode {
   vy?: number;
   vz?: number;
 }
-export interface GLink { source: string; target: string; warrant: Warrant; }
+export interface GLink {
+  source: string;
+  target: string;
+  warrant: Warrant;
+  /** The relation's name, on a research graph's named relations (research-view.ts). */
+  label?: string;
+}
 
 /**
  * The verification layer of the replay demonstration, drawn hotter than the
@@ -188,9 +194,14 @@ export function toGraphData(graph: GraphView, origin: GraphOrigin): { nodes: GNo
     return node;
   });
   const known = new Set(nodes.map((n) => n.id));
-  const links = graph.edges
-    .filter((e) => known.has(e.source) && known.has(e.target))
+  // On a research graph a named relation takes the place of the unnamed hierarchy edge between the
+  // same two records, and a relation outside the hierarchy is drawn as well (2026-11-29).
+  const rels = research ? (graph.relations ?? []).filter((r) => known.has(r.from) && known.has(r.to)) : [];
+  const named = new Set(rels.flatMap((r) => [`${r.from}\n${r.to}`, `${r.to}\n${r.from}`]));
+  const links: GLink[] = graph.edges
+    .filter((e) => known.has(e.source) && known.has(e.target) && !named.has(`${e.source}\n${e.target}`))
     .map((e) => ({ source: e.source, target: e.target, warrant: (e.warrant ?? 'asserted') as Warrant }));
+  for (const r of rels) links.push({ source: r.from, target: r.to, warrant: 'asserted', label: r.label });
   // Components are computed over the ONTOLOGY only. The pipeline is pinned, so
   // letting it join a component would drag that component onto the pins.
   const ontology = nodes.filter((n) => n.role === 'class');

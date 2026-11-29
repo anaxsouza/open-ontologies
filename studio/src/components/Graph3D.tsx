@@ -50,6 +50,8 @@ const LINK_COLOR: Record<Warrant, string> = {
   certified: '#34d399',
   rejected: '#fb3b53',
 };
+/** A named research relation: a little brighter than an unnamed hierarchy edge. */
+const RELATION_COLOR = '#64748b';
 const LINK_WIDTH: Record<Warrant, number> = { asserted: 0.5, certified: 0.9, rejected: 2.4 };
 
 export function Graph3D({ graph, origin, onNodeSelect }: {
@@ -148,7 +150,11 @@ export function Graph3D({ graph, origin, onNodeSelect }: {
             nodeVal={(n) => ROLE_VAL[(n as GNode).role]}
             nodeOpacity={0.95}
             nodeResolution={16}
-            linkColor={(l) => LINK_COLOR[(l as GLink).warrant]}
+            // A research relation names itself on hover (2026-11-29); other links carry no name.
+            linkLabel={(l) => ((l as GLink).label
+              ? `<div style="font-family:ui-monospace,monospace;font-size:11px;color:#cbd5e1;background:rgba(2,6,23,.92);padding:2px 6px;border:1px solid #334155;border-radius:4px">${(l as GLink).label}</div>`
+              : '')}
+            linkColor={(l) => ((l as GLink).label ? RELATION_COLOR : LINK_COLOR[(l as GLink).warrant])}
             linkOpacity={0.95}
             linkWidth={(l) => LINK_WIDTH[(l as GLink).warrant]}
             linkDirectionalParticles={(l) => ((l as GLink).warrant === 'rejected' ? 6

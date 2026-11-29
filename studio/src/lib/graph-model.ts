@@ -7,7 +7,7 @@
  * rows the engine returns.
  */
 import { localName, type Row } from './sparql-rows';
-import { kindColor, kindLabel, kindOf } from './research-view';
+import { kindColor, kindLabel, kindOf, type ResearchRelation } from './research-view';
 
 export type Label = { value: string; lang?: string };
 
@@ -178,6 +178,8 @@ export interface SchemaViewOpts {
   showFields: boolean;
   focus: string | null;
   maxFields?: number;
+  /** Named relations of a research graph (research-view.ts); drawn in the hierarchy's place. */
+  relations?: ResearchRelation[];
 }
 
 /** Classes as cards; subclass and object-property links as edges. */
@@ -221,12 +223,25 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
       classes: open ? 'card open' : 'card',
     });
   }
+  // A named research relation replaces the unnamed subclass edge between the same two records
+  // (2026-11-29). An upward one (child -> parent) is drawn parent -> child like the edge it
+  // replaces, so dagre keeps the same layers, with the arrowhead on the parent end.
+  const rels = (o.relations ?? []).filter((r) => visible.has(r.from) && visible.has(r.to));
+  const named = new Set(rels.flatMap((r) => [`${r.from}\n${r.to}`, `${r.to}\n${r.from}`]));
   for (const uri of visible) {
     for (const p of s.classes.get(uri)!.parents) {
       // Drawn parent -> child so layered layouts put the parent above; the
       // hollow arrowhead sits on the parent end, as in UML.
-      if (visible.has(p)) out.push({ group: 'edges', data: { id: `sub|${uri}|${p}`, source: p, target: uri, kind: 'sub' }, classes: 'sub' });
+      if (visible.has(p) && !named.has(`${uri}\n${p}`)) out.push({ group: 'edges', data: { id: `sub|${uri}|${p}`, source: p, target: uri, kind: 'sub' }, classes: 'sub' });
     }
+  }
+  for (const r of rels) {
+    const [source, target] = r.upward ? [r.to, r.from] : [r.from, r.to];
+    out.push({
+      group: 'edges',
+      data: { id: `rel|${r.from}|${r.to}`, source, target, label: r.label, kind: 'rel' },
+      classes: r.upward ? 'rel up' : 'rel',
+    });
   }
   for (const p of [...s.props.values()].sort((a, b) => a.uri.localeCompare(b.uri))) {
     if (p.kind !== 'object') continue;

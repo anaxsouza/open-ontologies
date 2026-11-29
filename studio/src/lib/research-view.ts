@@ -46,3 +46,55 @@ export function kindColor(kind: string): string {
 export function kindLabel(kind: string): string {
   return KIND_LABEL[kind] ?? kind;
 }
+
+// ------------------------------------------------------------------ relations (step 2, 2026-11-29)
+
+/**
+ * The relations between the records a research graph shows, read through each view class's
+ * rdfs:seeAlso. Both views used to draw only the mirrored hierarchy, unnamed; the owner asked for
+ * the real relations. The records carry each relation both ways (resultOf / hasResult), so one is
+ * kept per pair of records: the one that reads from child to parent when the pair is also a
+ * hierarchy pair ("result of", "in front", "judges"), otherwise the first predicate by IRI, so the
+ * choice is stable between reloads. Nodes stay as they were: records that orbit the spine (runs,
+ * documents, the owner's words) are not drawn, which is the owner's decision to take.
+ */
+export const RELATIONS_QUERY = `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+SELECT ?a ?p ?b WHERE {
+  ?a rdfs:seeAlso ?ra . ?b rdfs:seeAlso ?rb . ?ra ?p ?rb .
+  FILTER(isIRI(?ra) && isIRI(?rb) && ?a != ?b && CONTAINS(STR(?a), "/view/") && CONTAINS(STR(?b), "/view/"))
+}`;
+
+export interface ResearchRelation {
+  /** The view class the kept predicate reads from. */
+  from: string;
+  to: string;
+  label: string;
+  /** True when `to` is `from`'s parent in the hierarchy: drawn in the hierarchy's place. */
+  upward: boolean;
+}
+
+/** `resultOf` -> `result of`. */
+export function relationLabel(predicate: string): string {
+  const local = predicate.slice(Math.max(predicate.lastIndexOf('#'), predicate.lastIndexOf('/')) + 1);
+  return local.replace(/([a-z0-9])([A-Z])/g, '$1 $2').toLowerCase();
+}
+
+/**
+ * One relation per pair of records. `rows` are plain values ({a, p, b}); `parents` are the
+ * hierarchy pairs as [child, parent].
+ */
+export function buildRelations(rows: Record<string, string>[], parents: [string, string][]): ResearchRelation[] {
+  const isParent = new Set(parents.map(([c, p]) => `${c}\n${p}`));
+  const best = new Map<string, { a: string; p: string; b: string; up: boolean }>();
+  for (const r of rows) {
+    if (!r.a || !r.p || !r.b || r.a === r.b) continue;
+    const key = r.a < r.b ? `${r.a}\n${r.b}` : `${r.b}\n${r.a}`;
+    const up = isParent.has(`${r.a}\n${r.b}`);
+    const cur = best.get(key);
+    const better = !cur || (up && !cur.up) || (up === cur.up && r.p < cur.p);
+    if (better) best.set(key, { a: r.a, p: r.p, b: r.b, up });
+  }
+  return [...best.values()]
+    .map((x) => ({ from: x.a, to: x.b, label: relationLabel(x.p), upward: x.up }))
+    .sort((x, y) => (x.from + x.to).localeCompare(y.from + y.to));
+}
