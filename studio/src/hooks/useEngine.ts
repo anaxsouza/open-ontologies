@@ -29,8 +29,13 @@ export const useEngine = create<EngineStore>((set, get) => ({
           set({ status: 'connected' });
           // Also init MCP session for write operations
           mcp.initialize().catch(() => {/* MCP writes degrade gracefully */});
-          // Load persisted graph from file
-          await mcp.loadGraphFromFile();
+          // Load persisted graph from file, but only into an EMPTY engine (local change,
+          // 2026-11-29). /api/load adds to the store, and the app may attach to an engine that
+          // already holds a graph someone loaded on purpose (engine.rs attaches to a listening
+          // engine; research_graph.py view keeps a research project live in it): adding the app's
+          // last auto-save on top mixed a stale copy of the research into the live one. An engine
+          // the app just spawned is empty, so the restore still runs where it was meant to.
+          if (stats.triples === 0) await mcp.loadGraphFromFile();
           await get().refreshStats();
           // Tell every mounted graph view to re-read the store
           setTimeout(notifyGraphChanged, 300);
