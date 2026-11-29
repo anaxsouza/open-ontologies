@@ -108,3 +108,22 @@ describe('buildStates', () => {
     expect(buildStates([R1], [{ v: R1, word: `${RL}Acceptance` }, { v: R1, word: `${RL}Rejection` }])[R1]).toBe('rejected')
   })
 })
+
+describe('3D view degree', () => {
+  it('counts the links that touch each research record', () => {
+    const { nodes } = toGraphData({
+      classes: [{ iri: E1 }, { iri: R1 }, { iri: R2 }],
+      properties: [],
+      edges: [{ source: R1, target: E1 }, { source: R2, target: E1 }],
+    }, { kind: 'live', file: 'thesis.ttl' })
+    const deg = Object.fromEntries(nodes.map((n) => [n.id, n.degree]))
+    expect(deg).toEqual({ [E1]: 2, [R1]: 1, [R2]: 1 })
+  })
+
+  it('leaves degree unset on a graph that is not research', () => {
+    const { nodes } = toGraphData({
+      classes: [{ iri: 'http://example.org/A' }], properties: [], edges: [],
+    }, { kind: 'live', file: 'x.ttl' })
+    expect(nodes[0].degree).toBeUndefined()
+  })
+})

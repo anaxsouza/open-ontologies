@@ -49,9 +49,67 @@ const ROLE_VAL: Record<NodeRole, number> = { kernel: 22, tool: 9, class: 2.2 };
 /** The library's default: a node's sphere radius is cbrt(val) * NODE_REL_SIZE. */
 const NODE_REL_SIZE = 4;
 
-/** The value a node is sized by. */
+/**
+ * The value a node is sized by. A research record grows with the links that touch it (step 4,
+ * 2026-11-29), so the records the research hangs on stand out; the sphere's radius goes with the
+ * cube root of this value, so a hub reads as larger without swamping its neighbours.
+ */
 function valOf(g: GNode): number {
-  return ROLE_VAL[g.role];
+  return g.degree !== undefined ? 2 + 2 * g.degree : ROLE_VAL[g.role];
+}
+
+/**
+ * The research structure, whose records keep their name in view (step 4): the question, its sides
+ * and the fronts. The rest keeps its name on hover, as before: at 59 records, naming every one
+ * buries the picture. The name shown is the record's id (F-vision), the full label stays on hover.
+ */
+const NAMED_KINDS = new Set(['question', 'side', 'front']);
+
+function shortName(g: GNode): string {
+  const m = /^\S+\s+\S+\s+([^:\s]+)/.exec(g.name);
+  return m ? m[1] : g.name;
+}
+
+const textMaterials = new Map<string, THREE.SpriteMaterial>();
+function textSprite(text: string, color: string): THREE.Sprite {
+  const key = `${color}\n${text}`;
+  let m = textMaterials.get(key);
+  const font = 28;
+  const c = document.createElement('canvas');
+  const ctx0 = c.getContext('2d');
+  if (!ctx0) throw new Error('Graph3D: no 2D canvas context for a label');
+  ctx0.font = `600 ${font}px ui-monospace, monospace`;
+  const w = Math.ceil(ctx0.measureText(text).width) + 16;
+  if (!m) {
+    c.width = w;
+    c.height = font + 12;
+    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
+    ctx.font = `600 ${font}px ui-monospace, monospace`;
+    ctx.fillStyle = 'rgba(2,6,23,.75)';
+    ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = color;
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, 8, c.height / 2);
+    m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
+    textMaterials.set(key, m);
+  }
+  const sprite = new THREE.Sprite(m);
+  const h = 4.2;
+  sprite.scale.set((h * w) / (font + 12), h, 1);
+  return sprite;
+}
+
+/** What is drawn beside a node's sphere: its state ring and, for the structure, its name. */
+function extras(g: GNode): THREE.Object3D | undefined {
+  const r = Math.cbrt(valOf(g)) * NODE_REL_SIZE;
+  const group = new THREE.Group();
+  if (g.state === 'awaiting' || g.state === 'rejected') group.add(ringSprite(STATE_COLOR[g.state], r));
+  if (g.kind && NAMED_KINDS.has(g.kind)) {
+    const t = textSprite(shortName(g), kindColor(g.kind));
+    t.position.set(0, r + 4, 0);
+    group.add(t);
+  }
+  return group.children.length ? group : undefined;
 }
 
 /**
@@ -186,11 +244,7 @@ export function Graph3D({ graph, origin, onNodeSelect }: {
             nodeVal={(n) => valOf(n as GNode)}
             nodeRelSize={NODE_REL_SIZE}
             nodeThreeObjectExtend
-            nodeThreeObject={(n) => {
-              const g = n as GNode;
-              if (g.state !== 'awaiting' && g.state !== 'rejected') return undefined as never;
-              return ringSprite(STATE_COLOR[g.state], Math.cbrt(valOf(g)) * NODE_REL_SIZE);
-            }}
+            nodeThreeObject={(n) => extras(n as GNode) as never}
             nodeOpacity={0.95}
             nodeResolution={16}
             // A research relation names itself on hover (2026-11-29); other links carry no name.
