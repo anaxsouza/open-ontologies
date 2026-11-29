@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import ForceGraph3D from 'react-force-graph-3d';
 import * as THREE from 'three';
 import type { GraphView, Warrant } from '../lib/demo-source';
@@ -158,7 +158,19 @@ export function Graph3D({ graph, origin, onNodeSelect }: {
   origin: GraphOrigin;
   onNodeSelect: (n: { id: string; label: string; uri: string } | null) => void;
 }) {
-  const data = toGraphData(graph, origin);
+  // Live redraws (step 5, 2026-11-29): when the graph is reloaded, every node that was already on
+  // screen starts where it last settled, so a change moves only what changed instead of throwing
+  // the whole layout again. Memoised on the graph, so an unrelated re-render does not rebuild it.
+  const placed = useRef(new Map<string, { x: number; y: number; z: number }>());
+  const data = useMemo(() => {
+    const d = toGraphData(graph, origin);
+    for (const n of d.nodes as SimNode[]) {
+      const p = placed.current.get(n.id);
+      if (p && n.fx === undefined) Object.assign(n, p);
+    }
+    return d;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [graph, origin.kind]);
   const fgRef = useRef<{
     d3Force: (
       name: string,
@@ -171,7 +183,8 @@ export function Graph3D({ graph, origin, onNodeSelect }: {
   useEffect(() => {
     const fg = fgRef.current;
     if (!fg || data.nodes.length === 0) return;
-    framed.current = false;
+    // Frame the camera on the first layout only; a live reload keeps the owner's view (step 5).
+    if (placed.current.size === 0) framed.current = false;
     fg.d3Force('link')?.distance?.(() => 30);
     fg.d3Force('charge')?.strength?.(-120);
 
@@ -224,6 +237,11 @@ export function Graph3D({ graph, origin, onNodeSelect }: {
               // later: the first call can land while nodes are still moving,
               // which leaves the camera inside the graph. Observed doing
               // exactly that at 152 nodes.
+              for (const n of data.nodes as SimNode[]) {
+                if (n.x !== undefined && n.y !== undefined && n.z !== undefined) {
+                  placed.current.set(n.id, { x: n.x, y: n.y, z: n.z });
+                }
+              }
               if (!framed.current) {
                 framed.current = true;
                 fgRef.current?.zoomToFit(700, 60);
