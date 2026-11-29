@@ -7,6 +7,7 @@
  * rows the engine returns.
  */
 import { localName, type Row } from './sparql-rows';
+import { kindOf } from './graph3d-model';
 
 export type Label = { value: string; lang?: string };
 
@@ -61,10 +62,16 @@ function mostSpecific(set: Iterable<string>, ancestors: Map<string, Set<string>>
  * reduced back to their most specific members here.
  */
 export function buildSchema(classRows: Row[], subRows: Row[], propRows: Row[], drRows: Row[]): Schema {
+  // Local change (2026-11-29): on a research graph (one holding research_graph.py view classes,
+  // see kindOf) only the view classes are kept, as the 3D view does. The owner asked for the
+  // vocabulary (rl:, PROV) out of this view too: it is the key to the research, not the research.
+  // Its properties fall away with it, since their domains and ranges are vocabulary classes.
+  const research = classRows.some((r) => r.c?.type === 'uri' && kindOf(r.c.value) !== undefined);
   const classes = new Map<string, ClassInfo>();
   for (const r of classRows) {
     const uri = r.c?.value;
     if (!uri || r.c.type !== 'uri' || isCoreTerm(uri)) continue;
+    if (research && kindOf(uri) === undefined) continue;
     if (!classes.has(uri)) classes.set(uri, { uri, labels: [], parents: [], root: uri });
     if (r.label?.type === 'literal') addLabel(classes.get(uri)!.labels, r.label.value, r.label.lang);
   }
