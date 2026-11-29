@@ -5,6 +5,7 @@
  */
 import type { GraphView, Warrant } from './demo-source';
 import type { GraphOrigin } from './graph-legend';
+import { kindOf } from './research-view';
 
 /**
  * What a node is drawn as. `kernel` is the Lean checker, `tool` the rest of
@@ -28,21 +29,8 @@ export interface GNode {
   kind?: string;
 }
 
-/**
- * The record kind of a research view class, or undefined for any other class.
- *
- * Local change (2026-11-29). research_graph.py (research-methods) mirrors a research project's
- * records as view classes at `.../view/<kind>/<id>` under a root `.../view`, because this view
- * draws classes only. The kind is read from that IRI, so colouring needs no query or engine
- * change. A graph holding any view class is a research graph: there only the view classes are
- * drawn, and the vocabulary (rl:, PROV) is left out — the owner saw it drawn dim and asked for it
- * out, as it is the frame, not the research. Every other graph is drawn whole, as upstream does.
- */
-export function kindOf(iri: string): string | undefined {
-  const m = /\/view\/([a-z]+)\//.exec(iri);
-  if (m) return m[1];
-  return /\/view$/.test(iri) ? 'root' : undefined;
-}
+// The record kind of a research view class lives in research-view.ts, shared with the Graph view.
+export { kindOf } from './research-view';
 
 /** A node as the force simulation mutates it. */
 export interface SimNode extends GNode {

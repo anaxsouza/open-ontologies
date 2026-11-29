@@ -7,7 +7,7 @@
  * rows the engine returns.
  */
 import { localName, type Row } from './sparql-rows';
-import { kindOf } from './graph3d-model';
+import { kindColor, kindLabel, kindOf } from './research-view';
 
 export type Label = { value: string; lang?: string };
 
@@ -214,7 +214,10 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
     }
     out.push({
       group: 'nodes',
-      data: { id: uri, uri, name, label, color: colorOf(s, uri, palette), group: groupOf(s, uri, o.lang), kind: 'class' },
+      // A research record takes its kind's colour and name, so the legend lists kinds (2026-11-29).
+      data: { id: uri, uri, name, label, kind: 'class', ...(kindOf(uri)
+        ? { color: kindColor(kindOf(uri)!), group: kindLabel(kindOf(uri)!) }
+        : { color: colorOf(s, uri, palette), group: groupOf(s, uri, o.lang) }) },
       classes: open ? 'card open' : 'card',
     });
   }
