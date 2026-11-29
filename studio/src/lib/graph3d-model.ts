@@ -5,7 +5,7 @@
  */
 import type { GraphView, Warrant } from './demo-source';
 import type { GraphOrigin } from './graph-legend';
-import { kindOf } from './research-view';
+import { kindOf, type ResearchState } from './research-view';
 
 /**
  * What a node is drawn as. `kernel` is the Lean checker, `tool` the rest of
@@ -27,6 +27,8 @@ export interface GNode {
   comp?: number;
   /** Research record kind (see kindOf); set only on a research graph. */
   kind?: string;
+  /** Where a judged research record stands with the owner (research-view.ts). */
+  state?: ResearchState;
 }
 
 // The record kind of a research view class lives in research-view.ts, shared with the Graph view.
@@ -191,6 +193,8 @@ export function toGraphData(graph: GraphView, origin: GraphOrigin): { nodes: GNo
       ? { id: c.iri, name, val: 3, role, fx: pin[0], fy: pin[1], fz: pin[2] }
       : { id: c.iri, name, val: 3, role };
     if (kind) node.kind = kind;
+    const state = research ? graph.states?.[c.iri] : undefined;
+    if (state) node.state = state;
     return node;
   });
   const known = new Set(nodes.map((n) => n.id));

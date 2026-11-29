@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRelations, kindOf, relationLabel } from '../research-view'
+import { buildRelations, buildStates, kindOf, relationLabel } from '../research-view'
 import { toGraphData } from '../graph3d-model'
 import { buildSchema, schemaElements } from '../graph-model'
 import { parseRows } from '../sparql-rows'
@@ -74,5 +74,37 @@ describe('Graph view with relations', () => {
     expect(edges).toHaveLength(1)
     expect(edges[0].data).toMatchObject({ source: E1, target: R1, label: 'result of', kind: 'rel' })
     expect(edges[0].classes).toBe('rel up')
+  })
+})
+
+describe('buildStates', () => {
+  const VD1 = `${V}/verdict/VD1`, VD2 = `${V}/verdict/VD2`, C2 = `${V}/claim/C2`
+  const views = [V, E1, R1, R2, VD1, VD2, C1, C2]
+  const rows = [
+    { v: VD1, word: `${RL}Acceptance` }, { v: R1, word: `${RL}Acceptance` },
+    { v: VD2, word: `${RL}Rejection` },
+    { v: C1, word: `${RL}Acceptance` },
+  ]
+  const st = buildStates(views, rows)
+
+  it('reads accepted and rejected from the owner\'s word', () => {
+    expect(st[VD1]).toBe('accepted')
+    expect(st[R1]).toBe('accepted')
+    expect(st[VD2]).toBe('rejected')
+    expect(st[C1]).toBe('accepted')
+  })
+
+  it('marks a judged record with no word as awaiting (rule I1)', () => {
+    expect(st[R2]).toBe('awaiting')
+    expect(st[C2]).toBe('awaiting')
+  })
+
+  it('gives no state to kinds that are not judged', () => {
+    expect(st[E1]).toBeUndefined()
+    expect(st[V]).toBeUndefined()
+  })
+
+  it('draws a record with both words as rejected', () => {
+    expect(buildStates([R1], [{ v: R1, word: `${RL}Acceptance` }, { v: R1, word: `${RL}Rejection` }])[R1]).toBe('rejected')
   })
 })
