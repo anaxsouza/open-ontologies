@@ -7,7 +7,7 @@
  * rows the engine returns.
  */
 import { localName, type Row } from './sparql-rows';
-import { kindColor, kindLabel, kindOf, type ResearchRelation, type ResearchState } from './research-view';
+import { cardText, kindColor, kindLabel, kindOf, type ResearchRelation, type ResearchState } from './research-view';
 
 export type Label = { value: string; lang?: string };
 
@@ -207,7 +207,8 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
     const fields = dataPropsOf(s, uri)
       .map((p) => ({ label: pickLabel(p.labels, o.lang, p.uri), code: p.codes[0] }))
       .sort((a, b) => a.label.localeCompare(b.label, o.lang));
-    let label = name;
+    // A research record's card shows its id and a short name (2026-11-30, research-view.ts).
+    let label = kindOf(uri) ? cardText(name) : name;
     const open = fields.length > 0 && (o.showFields || o.expanded.has(uri));
     if (open) {
       const lines = fields.slice(0, maxFields).map((f) => (f.code ? `${f.label}   ${f.code}` : f.label));

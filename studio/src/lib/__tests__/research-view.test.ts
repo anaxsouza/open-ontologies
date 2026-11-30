@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRelations, buildStates, kindOf, relationLabel } from '../research-view'
+import { buildRelations, buildStates, cardText, kindOf, relationLabel } from '../research-view'
 import { toGraphData } from '../graph3d-model'
 import { buildSchema, schemaElements } from '../graph-model'
 import { parseRows } from '../sparql-rows'
@@ -109,3 +109,20 @@ describe('buildStates', () => {
   })
 })
 
+
+describe('cardText', () => {
+  it('keeps the id and a short name, without the role and aliases', () => {
+    expect(cardText('▶ Front F-vision: vision: does attention on an object behave as in P1? [external-validity] (aliases: V)'))
+      .toBe('F-vision\nvision: does attention on an object beh…')
+  })
+  it('keeps a short name whole', () => {
+    expect(cardText('◇ Side S-abstention: does what remains give usable abstention? (aliases: L4)', 60))
+      .toBe('S-abstention\ndoes what remains give usable abstention?')
+  })
+  it('shows only the id when there is no name', () => {
+    expect(cardText('■ Result R-12')).toBe('R-12')
+  })
+  it('returns a label of another shape whole', () => {
+    expect(cardText('Project thesis (hierarchy view)')).toBe('Project thesis (hierarchy view)')
+  })
+})
