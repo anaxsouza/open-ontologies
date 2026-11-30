@@ -145,3 +145,22 @@ export function buildStates(views: string[], rows: Record<string, string>[]): Re
   }
   return out;
 }
+
+// ------------------------------------------------------------------ card text (2026-11-30)
+
+/**
+ * A research record's card as two short lines: its id, then its name cut to fit. The view-class label
+ * research_graph.py writes carries the kind mark and word, the id, the name, then the role in
+ * brackets and old aliases ("▶ Front F-vision: vision: does attention ... [external-validity]
+ * (aliases: V)"). On a card the kind is already the colour and the full label stays in the
+ * inspector, so the card keeps what is read at a glance (synthesis 2026-11-30, small cards).
+ * A label that does not follow that shape is returned whole rather than guessed at.
+ */
+export function cardText(label: string, max = 40): string {
+  const m = /^\S+\s+\S+\s+([^\s:]+)(?::\s*(.*))?$/.exec(label.trim());
+  if (!m) return label;
+  const id = m[1];
+  const rest = (m[2] ?? '').replace(/\s*\(aliases:[^)]*\)\s*$/, '').replace(/\s*\[[^\]]*\]\s*$/, '').trim();
+  if (!rest) return id;
+  return `${id}\n${rest.length > max ? `${rest.slice(0, max - 1).trimEnd()}…` : rest}`;
+}
