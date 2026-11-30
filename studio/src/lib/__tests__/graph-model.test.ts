@@ -139,3 +139,31 @@ describe('buildSchema on a research graph', () => {
     expect(front.data.group).toBe('front');
   });
 });
+
+// Cross links (2026-11-30): research graphs stopped being trees; only one parent per record carries
+// the laid-out tree, the rest are cross links, and folding follows the tree only.
+import { isCrossLink, primaryParent } from '../research-view';
+
+describe('research cross links', () => {
+  const V = 'https://research.invalid/thesis/view';
+  const q = `${V}/question/Q`, f1 = `${V}/front/F1`, f2 = `${V}/front/F2`;
+  const e2 = `${V}/experiment/E2`, r1 = `${V}/result/R1`, c = `${V}/claim/C`, r2 = `${V}/result/R2`;
+  const parents: Record<string, string[]> = { [f1]: [q], [f2]: [q], [e2]: [f2, r1], [r1]: [], [r2]: [e2], [c]: [r1, r2] };
+  const of = (x: string) => parents[x] ?? [];
+
+  it('picks the nearest layer above as the tree parent', () => {
+    expect(primaryParent(e2, [f2, r1])).toBe(f2);
+    expect(primaryParent(c, [r2, r1])).toBe(r1);
+  });
+  it('marks builds_on and a second supporting result as cross links, not tree edges', () => {
+    expect(isCrossLink(e2, r1, of)).toBe(true);
+    expect(isCrossLink(e2, f2, of)).toBe(false);
+    expect(isCrossLink(c, r2, of)).toBe(true);
+    expect(isCrossLink(c, r1, of)).toBe(false);
+    expect(isCrossLink(c, q, of)).toBe(true);
+  });
+  it('leaves classes of other ontologies alone', () => {
+    expect(primaryParent('http://x/A', ['http://x/B'])).toBeUndefined();
+    expect(isCrossLink('http://x/A', 'http://x/B', () => [])).toBe(false);
+  });
+});

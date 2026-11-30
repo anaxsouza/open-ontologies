@@ -164,3 +164,44 @@ export function cardText(label: string, max = 40): string {
   if (!rest) return id;
   return `${id}\n${rest.length > max ? `${rest.slice(0, max - 1).trimEnd()}…` : rest}`;
 }
+
+// ------------------------------------------------- layers and cross links (2026-11-30, interconnection)
+
+/**
+ * The layer of each record kind, top to bottom, and which of a record's parents carries the tree.
+ *
+ * Since 2026-11-30 a research graph is no longer a tree: research-methods' interconnection change
+ * (owner: "precisamos de interconexão entre tudo") lets an experiment build on another front's
+ * result, a claim rest on results of several fronts, contradict, answer the question and name a
+ * rival. Laid out over every edge, dagre pulled records out of their layer and crossed the canvas
+ * (owner, screenshot 2026-11-30: "tá meio bagunçada"). The gold standard (knowledge synthesis
+ * 2026-11-30-gold-standard-research-structure-visualization: a 2D layered tree, depth = kind) gives
+ * the fix: each kind keeps its own layer, ONE parent per record carries the tree that is laid out,
+ * and every other link is a cross link, drawn quieter and ignored by the layout. Folding follows the
+ * tree only, so folding one front never hides another front's experiment that builds on it.
+ * Rule failures take the last layer, a row of findings under the work, so they never push the
+ * experiments of a front apart. Rejected: edge bundling (hides which record a link leaves from) and one swimlane per front (a
+ * claim fed by five fronts belongs to none).
+ */
+export const KIND_RANK: Record<string, number> = {
+  root: -1, question: 0, side: 1, front: 2, experiment: 3, result: 4, verdict: 5, claim: 6, failure: 7,
+};
+
+/** The parent that carries `child` in the laid-out tree: the nearest layer above it, ties by IRI. */
+export function primaryParent(child: string, parents: string[]): string | undefined {
+  const rc = KIND_RANK[kindOf(child) ?? ''];
+  if (rc === undefined) return undefined;
+  let best: string | undefined;
+  for (const p of [...parents].sort()) {
+    const rp = KIND_RANK[kindOf(p) ?? ''];
+    if (rp === undefined || rp >= rc) continue;
+    if (best === undefined || rp > KIND_RANK[kindOf(best)!]) best = p;
+  }
+  return best;
+}
+
+/** True when the link between two research records is not the tree edge of either. */
+export function isCrossLink(a: string, b: string, parentsOf: (x: string) => string[]): boolean {
+  if (!kindOf(a) || !kindOf(b)) return false;
+  return primaryParent(a, parentsOf(a)) !== b && primaryParent(b, parentsOf(b)) !== a;
+}

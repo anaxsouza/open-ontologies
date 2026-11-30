@@ -5,7 +5,6 @@ import * as mcp from '../lib/mcp-client';
 import { buildRelations, buildStates, kindOf, RELATIONS_QUERY, STATE_COLOR, STATE_LABEL, STATES_QUERY, type ResearchRelation, type ResearchState } from '../lib/research-view';
 import { onGraphChanged } from '../lib/graph-refresh';
 import { parseRows } from '../lib/sparql-rows';
-import type { Collection } from 'cytoscape';
 import {
   buildSchema, emptyInstGraph, expandInstGraph, explodeGroup, instElements, schemaElements,
   seedInstGraph, NEUTRAL, PALETTE, type InstGraph, type Neighbour, type NodeInfo, type Schema,
@@ -41,31 +40,7 @@ const Q = {
   FILTER(isIRI(?c))
 }`,
 };
-const DAGRE = { name: 'dagre', rankDir: 'TB', nodeSep: 36, rankSep: 90, edgeSep: 14, animate: false, fit: false };
-
-/**
- * Lay out each connected component with dagre, then shelf-pack the
- * components towards the viewport's aspect ratio. Plain dagre puts
- * unconnected classes side by side in one very wide row.
- */
-function packedDagre(cy: Core, aspect: number) {
-  const gap = 48;
-  const comps = cy.elements().components().map((c: Collection) => {
-    c.layout(DAGRE as cytoscape.LayoutOptions).run();
-    return { c, bb: c.boundingBox({}) };
-  });
-  comps.sort((a, b) => b.bb.h - a.bb.h || b.bb.w - a.bb.w);
-  const area = comps.reduce((sum, x) => sum + (x.bb.w + gap) * (x.bb.h + gap), 0);
-  const rowW = Math.max(Math.sqrt(area * aspect), ...comps.map((x) => x.bb.w));
-  let x = 0, y = 0, rowH = 0;
-  for (const { c, bb } of comps) {
-    if (x > 0 && x + bb.w > rowW) { x = 0; y += rowH + gap; rowH = 0; }
-    const dx = x - bb.x1, dy = y - bb.y1;
-    c.nodes().positions((n: NodeSingular) => ({ x: n.position('x') + dx, y: n.position('y') + dy }));
-    x += bb.w + gap;
-    rowH = Math.max(rowH, bb.h);
-  }
-}
+import { DAGRE, packedDagre } from '../lib/graph-layout';
 
 const iri = (u: string) => `<${u.replace(/[<>"{}|^`\\\s]/g, '')}>`;
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -127,6 +102,9 @@ const STYLE: StylesheetStyle[] = [
   // which sits above, so its arrowhead is on the source end.
   { selector: 'edge.rel', style: { label: 'data(label)', 'text-rotation': 'autorotate', 'line-color': '#94a3b8', 'target-arrow-color': '#94a3b8', color: '#bac2de' } },
   { selector: 'edge.rel.up', style: { 'target-arrow-shape': 'none', 'source-arrow-shape': 'triangle', 'source-arrow-color': '#94a3b8' } },
+  // Cross links (2026-11-30): dashed and quiet, names hidden until one of their records is picked.
+  { selector: 'edge.cross', style: { 'line-style': 'dashed', 'line-dash-pattern': [6, 4], width: 1, opacity: 0.5, label: '', 'line-color': '#89b4fa', 'source-arrow-color': '#89b4fa', 'target-arrow-color': '#89b4fa' } as StylesheetStyle['style'] },
+  { selector: 'edge.cross.hl', style: { opacity: 1, width: 1.6, label: 'data(label)' } },
   { selector: 'edge:loop', style: { 'loop-direction': '90deg', 'loop-sweep': '-60deg', 'control-point-step-size': 56, 'text-rotation': 'none' } },
   { selector: '.faded', style: { opacity: 0.18 } },
 ];
@@ -277,10 +255,13 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     const cy = cytoscape({ container: box.current, style: STYLE, minZoom: 0.08, maxZoom: 3, wheelSensitivity: 0.25 });
     cyRef.current = cy;
     const highlight = (id: string | null) => {
-      cy.elements().removeClass('faded');
+      cy.elements().removeClass('faded hl');
       if (!id) return;
       const n = cy.getElementById(id);
-      if (n.nonempty()) cy.elements().difference(n.closedNeighborhood()).addClass('faded');
+      if (n.nonempty()) {
+        cy.elements().difference(n.closedNeighborhood()).addClass('faded');
+        n.connectedEdges('.cross').addClass('hl');
+      }
     };
     cy.on('tap', 'node', (e) => {
       const d = e.target.data();
