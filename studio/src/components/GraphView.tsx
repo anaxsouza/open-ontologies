@@ -108,6 +108,8 @@ const STYLE: StylesheetStyle[] = [
   // Hollow amber: awaits the owner's verdict. Filled red: he rejected it.
   { selector: 'node.state-awaiting', style: decorator(STATE_COLOR.awaiting, false) },
   { selector: 'node.state-rejected', style: decorator(STATE_COLOR.rejected, true) },
+  // A research record whose descendants are folded away (2026-11-30).
+  { selector: 'node.folded', style: { 'border-style': 'double', 'border-width': 4 } },
   { selector: 'node:selected', style: { 'border-color': '#ffffff', 'border-width': 4 } },
   { selector: 'edge', style: {
     width: 1.4, 'curve-style': 'bezier', 'line-color': '#7f849c', 'target-arrow-color': '#7f849c',
@@ -144,6 +146,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const [mode, setMode] = useState<'schema' | 'instances'>('schema');
   const [relations, setRelations] = useState<ResearchRelation[]>([]);
   const [states, setStates] = useState<Record<string, ResearchState>>({});
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [lang, setLang] = useState('en');
   const [showFields, setShowFields] = useState(false);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
@@ -261,13 +264,13 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const elements = useMemo(() => {
     if (!schema) return [];
     return mode === 'schema'
-      ? schemaElements(schema, { lang, expanded, showFields, focus: focusOn ? focus : null, relations, states })
+      ? schemaElements(schema, { lang, expanded, showFields, focus: focusOn ? focus : null, relations, states, collapsed })
       : instElements(inst, schema, lang);
-  }, [schema, mode, lang, expanded, showFields, focus, focusOn, inst, relations, states]);
+  }, [schema, mode, lang, expanded, showFields, focus, focusOn, inst, relations, states, collapsed]);
 
   // Keep latest handlers reachable from cytoscape listeners bound once.
-  const handlers = useRef({ onNodeSelect, expand, setExpanded, setFocus, setInst });
-  handlers.current = { onNodeSelect, expand, setExpanded, setFocus, setInst };
+  const handlers = useRef({ onNodeSelect, expand, setExpanded, setFocus, setInst, setCollapsed });
+  handlers.current = { onNodeSelect, expand, setExpanded, setFocus, setInst, setCollapsed };
 
   useEffect(() => {
     if (!box.current) return;
@@ -288,6 +291,14 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     cy.on('tap', (e) => { if (e.target === cy) highlight(null); });
     cy.on('dbltap', 'node', (e) => {
       const d = e.target.data();
+      // A research record has no fields to open; its double-click folds or unfolds what lies below
+      // it (2026-11-30). Any other class keeps the double-click that opens its fields.
+      const toggle = (prev: Set<string>) => {
+        const next = new Set(prev);
+        if (next.has(d.id)) next.delete(d.id); else next.add(d.id);
+        return next;
+      };
+      if (d.kind === 'class' && kindOf(d.id)) { handlers.current.setCollapsed(toggle); return; }
       if (d.kind === 'class') handlers.current.setExpanded((prev) => {
         const next = new Set(prev);
         if (next.has(d.id)) next.delete(d.id); else next.add(d.id);
@@ -388,6 +399,13 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
         )}
         <div className="flex gap-1" style={{ pointerEvents: 'auto' }}>
           <button style={chip(false)} onClick={() => cyRef.current?.fit(undefined, 52)}>Fit</button>
+          {mode === 'schema' && schema && [...schema.classes.keys()].some((u) => kindOf(u) === 'front') && (
+            <>
+              <button style={chip(false)} title="Fold every front: overview first, double-click a record to open it"
+                      onClick={() => setCollapsed(new Set([...schema.classes.keys()].filter((u) => kindOf(u) === 'front')))}>Fold fronts</button>
+              <button style={chip(false)} onClick={() => setCollapsed(new Set())}>Unfold all</button>
+            </>
+          )}
           <button style={chip(false)} onClick={() => { infoRef.current.clear(); setInst(emptyInstGraph()); load(); }}>Reload</button>
         </div>
         <span className="ml-auto text-xs" style={{ color: '#7f849c' }}>{busy ? 'Loading…' : counts}</span>
