@@ -8,6 +8,8 @@ import { ChatPanel } from './ChatPanel';
 import { PropertyInspector } from './PropertyInspector';
 import { LineagePanel } from './LineagePanel';
 import { GovernancePanel } from './GovernancePanel';
+import { ResearchPanels } from './ResearchPanels';
+import { IS_RESEARCH_QUERY } from '../lib/research-panels';
 import * as mcp from '../lib/mcp-client';
 import { onGraphChanged, notifyGraphChanged } from '../lib/graph-refresh';
 
@@ -42,6 +44,15 @@ export function LiveChrome({ children }: { children: React.ReactNode }) {
   const [saveMsg, setSaveMsg] = useState<string | null>(null);
   const saveInputRef = useRef<HTMLInputElement>(null);
   const { status, stats, connect } = useEngine();
+  // Is the loaded graph a research project? Asked again whenever the graph changes (2026-11-30).
+  const [isResearch, setIsResearch] = useState(false);
+  useEffect(() => {
+    const ask = () => mcp.sparqlQuery(IS_RESEARCH_QUERY)
+      .then((raw) => setIsResearch(JSON.parse(raw)?.result === true))
+      .catch(() => setIsResearch(false));
+    ask();
+    return onGraphChanged(() => { ask(); });
+  }, []);
   const graph = useDemoStore((s) => s.graph);
   const refreshGraph = useDemoStore((s) => s.refreshGraph);
 
@@ -231,10 +242,13 @@ export function LiveChrome({ children }: { children: React.ReactNode }) {
         )}
 
         {/* The shared demonstration body (corpus / findings / resolution /
-            compare), the same tree the replay build renders. */}
+            compare), the same tree the replay build renders. On a research
+            graph it is replaced by the research panels (2026-11-30, owner's
+            option a): the demo validates a DCAT-US catalogue and showed
+            nothing of the thesis. */}
         <div className="w-96 border-l overflow-hidden flex flex-col"
              style={{ borderColor: 'var(--border)', background: 'var(--bg-secondary)' }}>
-          {children}
+          {isResearch ? <ResearchPanels /> : children}
         </div>
 
         {showChat && (
