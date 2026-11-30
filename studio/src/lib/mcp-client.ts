@@ -24,7 +24,10 @@ async function mcpCall(method: string, params: Record<string, unknown> = {}): Pr
     // fails with "Session not found" until something re-initialises. Do it
     // here, once, transparently: panels should never surface a dead session.
     const msg = e instanceof Error ? e.message : String(e);
-    if (method !== 'initialize' && /session not found|not found/i.test(msg)) {
+    // "expect initialize request" (2026-11-30): an engine the app attached to after it was already
+    // running has never seen this app's session, and rmcp says so in these words, not "not found";
+    // the Findings panel showed that error instead of re-initialising.
+    if (method !== 'initialize' && /session not found|not found|expect initialize request/i.test(msg)) {
       await invoke('mcp_call', {
         method: 'initialize',
         params: {

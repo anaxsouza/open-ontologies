@@ -7,7 +7,7 @@
  * rows the engine returns.
  */
 import { localName, type Row } from './sparql-rows';
-import { cardText, isCrossLink, kindColor, kindLabel, kindOf, primaryParent, type ResearchRelation, type ResearchState } from './research-view';
+import { cardText, isCrossLink, KIND_RANK, kindColor, kindLabel, kindOf, primaryParent, type ResearchRelation, type ResearchState } from './research-view';
 
 export type Label = { value: string; lang?: string };
 
@@ -274,6 +274,12 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
   // (2026-11-29). An upward one (child -> parent) is drawn parent -> child like the edge it
   // replaces, so dagre keeps the same layers, with the arrowhead on the parent end.
   const parentsOf = (x: string) => s.classes.get(x)?.parents ?? [];
+  // Two records on one layer (experiment citing experiment): drawn as an arc, since a straight line
+  // would run through every card between them (2026-11-30).
+  const sameLayer = (a: string, b: string) => {
+    const ra = KIND_RANK[kindOf(a) ?? ''], rb = KIND_RANK[kindOf(b) ?? ''];
+    return ra !== undefined && ra === rb;
+  };
   const rels = (o.relations ?? []).filter((r) => visible.has(r.from) && visible.has(r.to));
   const named = new Set(rels.flatMap((r) => [`${r.from}\n${r.to}`, `${r.to}\n${r.from}`]));
   for (const uri of visible) {
@@ -291,7 +297,7 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
     out.push({
       group: 'edges',
       data: { id: `rel|${r.from}|${r.to}`, source, target, label: r.label, kind: 'rel' },
-      classes: cross ? 'rel cross' : r.upward ? 'rel up' : 'rel',
+      classes: cross ? (sameLayer(r.from, r.to) ? 'rel cross same' : 'rel cross') : r.upward ? 'rel up' : 'rel',
     });
   }
   for (const p of [...s.props.values()].sort((a, b) => a.uri.localeCompare(b.uri))) {

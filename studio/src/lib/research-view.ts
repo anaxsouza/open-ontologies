@@ -83,11 +83,16 @@ export function relationLabel(predicate: string): string {
  * One relation per pair of records. `rows` are plain values ({a, p, b}); `parents` are the
  * hierarchy pairs as [child, parent].
  */
+const SUMMARY_PREDICATES = new Set(['https://research.invalid/ontology#linksFront']);
+
 export function buildRelations(rows: Record<string, string>[], parents: [string, string][]): ResearchRelation[] {
   const isParent = new Set(parents.map(([c, p]) => `${c}\n${p}`));
   const best = new Map<string, { a: string; p: string; b: string; up: boolean }>();
   for (const r of rows) {
     if (!r.a || !r.p || !r.b || r.a === r.b) continue;
+    // rl:linksFront (2026-11-30) is research-methods' summary of every cross-front relation, for its
+    // rule X1; drawn, it repeats the citations as lines through the whole front layer.
+    if (SUMMARY_PREDICATES.has(r.p)) continue;
     const key = r.a < r.b ? `${r.a}\n${r.b}` : `${r.b}\n${r.a}`;
     const up = isParent.has(`${r.a}\n${r.b}`);
     const cur = best.get(key);

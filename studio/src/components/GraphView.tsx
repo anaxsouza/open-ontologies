@@ -104,6 +104,7 @@ const STYLE: StylesheetStyle[] = [
   { selector: 'edge.rel.up', style: { 'target-arrow-shape': 'none', 'source-arrow-shape': 'triangle', 'source-arrow-color': '#94a3b8' } },
   // Cross links (2026-11-30): dashed and quiet, names hidden until one of their records is picked.
   { selector: 'edge.cross', style: { 'line-style': 'dashed', 'line-dash-pattern': [6, 4], width: 1, opacity: 0.5, label: '', 'line-color': '#89b4fa', 'source-arrow-color': '#89b4fa', 'target-arrow-color': '#89b4fa' } as StylesheetStyle['style'] },
+  { selector: 'edge.cross.same', style: { 'curve-style': 'unbundled-bezier', 'control-point-distances': [-70], 'control-point-weights': [0.5] } as StylesheetStyle['style'] },
   { selector: 'edge.cross.hl', style: { opacity: 1, width: 1.6, label: 'data(label)' } },
   { selector: 'edge:loop', style: { 'loop-direction': '90deg', 'loop-sweep': '-60deg', 'control-point-step-size': 56, 'text-rotation': 'none' } },
   { selector: '.faded', style: { opacity: 0.18 } },
