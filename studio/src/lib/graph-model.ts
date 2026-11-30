@@ -7,7 +7,7 @@
  * rows the engine returns.
  */
 import { localName, type Row } from './sparql-rows';
-import { cardText, kindColor, kindLabel, kindOf, type ResearchRelation, type ResearchState } from './research-view';
+import { cardText, isCrossLink, kindColor, kindLabel, kindOf, primaryParent, type ResearchRelation, type ResearchState } from './research-view';
 
 export type Label = { value: string; lang?: string };
 
@@ -214,7 +214,10 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
   const folded = new Map<string, { n: number; state?: ResearchState }>();
   if (o.collapsed?.size) {
     const children = new Map<string, string[]>();
+    // Research records fold along the laid-out tree only (2026-11-30, research-view.ts KIND_RANK).
     for (const c of s.classes.values()) for (const p of c.parents) {
+      const tree = primaryParent(c.uri, c.parents);
+      if (tree !== undefined && tree !== p) continue;
       if (!children.has(p)) children.set(p, []);
       children.get(p)!.push(c.uri);
     }
@@ -270,21 +273,25 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
   // A named research relation replaces the unnamed subclass edge between the same two records
   // (2026-11-29). An upward one (child -> parent) is drawn parent -> child like the edge it
   // replaces, so dagre keeps the same layers, with the arrowhead on the parent end.
+  const parentsOf = (x: string) => s.classes.get(x)?.parents ?? [];
   const rels = (o.relations ?? []).filter((r) => visible.has(r.from) && visible.has(r.to));
   const named = new Set(rels.flatMap((r) => [`${r.from}\n${r.to}`, `${r.to}\n${r.from}`]));
   for (const uri of visible) {
     for (const p of s.classes.get(uri)!.parents) {
       // Drawn parent -> child so layered layouts put the parent above; the
       // hollow arrowhead sits on the parent end, as in UML.
-      if (visible.has(p) && !named.has(`${uri}\n${p}`)) out.push({ group: 'edges', data: { id: `sub|${uri}|${p}`, source: p, target: uri, kind: 'sub' }, classes: 'sub' });
+      const cross = isCrossLink(uri, p, parentsOf);
+      if (visible.has(p) && !named.has(`${uri}\n${p}`)) out.push({ group: 'edges', data: { id: `sub|${uri}|${p}`, source: p, target: uri, kind: 'sub' }, classes: cross ? 'sub cross' : 'sub' });
     }
   }
   for (const r of rels) {
-    const [source, target] = r.upward ? [r.to, r.from] : [r.from, r.to];
+    // A cross link (2026-11-30) never orders the layers, so it keeps the relation's own direction.
+    const cross = isCrossLink(r.from, r.to, parentsOf);
+    const [source, target] = r.upward && !cross ? [r.to, r.from] : [r.from, r.to];
     out.push({
       group: 'edges',
       data: { id: `rel|${r.from}|${r.to}`, source, target, label: r.label, kind: 'rel' },
-      classes: r.upward ? 'rel up' : 'rel',
+      classes: cross ? 'rel cross' : r.upward ? 'rel up' : 'rel',
     });
   }
   for (const p of [...s.props.values()].sort((a, b) => a.uri.localeCompare(b.uri))) {
