@@ -126,3 +126,33 @@ describe('cardText', () => {
     expect(cardText('Project thesis (hierarchy view)')).toBe('Project thesis (hierarchy view)')
   })
 })
+
+describe('Graph view folding', () => {
+  const F1 = `${V}/front/F1`
+  const rows = (vars: string[], data: string[][]) => parseRows(JSON.stringify({
+    variables: vars,
+    results: data.map((r) => Object.fromEntries(vars.map((v, i) => [v, r[i]]).filter(([, x]) => x !== ''))),
+  }))
+  const s = buildSchema(
+    rows(['c', 'label'], [[`<${F1}>`, '"▶ Front F1: one front"'], [`<${E1}>`, '"● Experiment E1"'], [`<${R1}>`, '"■ Result R1"'], [`<${R2}>`, '"■ Result R2"']]),
+    rows(['s', 'o'], [[`<${E1}>`, `<${F1}>`], [`<${R1}>`, `<${E1}>`], [`<${R2}>`, `<${E1}>`]]),
+    rows(['p', 't', 'label', 'code'], []),
+    rows(['p', 'k', 'c'], []),
+  )
+  const els = schemaElements(s, {
+    lang: 'en', expanded: new Set(), showFields: false, focus: null,
+    states: { [R1]: 'accepted', [R2]: 'awaiting' }, collapsed: new Set([F1]),
+  })
+  const nodes = els.filter((e) => e.group === 'nodes')
+
+  it('hides what lies below a folded record and counts it on the card', () => {
+    expect(nodes.map((n) => n.data.id)).toEqual([F1])
+    expect(String(nodes[0].data.label)).toBe('F1\none front\n+3 folded')
+    expect(els.filter((e) => e.group === 'edges')).toHaveLength(0)
+  })
+
+  it('moves the louder hidden state onto the folded card', () => {
+    expect(String(nodes[0].classes)).toContain('state-awaiting')
+    expect(String(nodes[0].classes)).toContain('folded')
+  })
+})

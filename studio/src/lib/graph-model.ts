@@ -182,6 +182,15 @@ export interface SchemaViewOpts {
   relations?: ResearchRelation[];
   /** Where each judged research record stands with the owner (research-view.ts). */
   states?: Record<string, ResearchState>;
+  /** Research records whose descendants are folded away (2026-11-30). */
+  collapsed?: Set<string>;
+}
+
+/** The state class a card carries: its own state, or the louder one it folds away. */
+function markOf(own: ResearchState | undefined, hidden: ResearchState | undefined): string[] {
+  const st = own === 'rejected' || hidden === 'rejected' ? 'rejected'
+    : own === 'awaiting' || hidden === 'awaiting' ? 'awaiting' : undefined;
+  return st ? [`state-${st}`] : [];
 }
 
 /** Classes as cards; subclass and object-property links as edges. */
@@ -198,6 +207,35 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
       if (p.ranges.includes(f)) p.domains.forEach((d) => visible.add(d));
     }
   }
+  // Folding (2026-11-30): a collapsed research record hides everything below it in the hierarchy,
+  // for overview first and detail on demand (Shneiderman; synthesis 2026-11-30). What it hides is
+  // counted on its card, and the louder state among the hidden records moves onto it, so nothing
+  // that needs the owner disappears from view.
+  const folded = new Map<string, { n: number; state?: ResearchState }>();
+  if (o.collapsed?.size) {
+    const children = new Map<string, string[]>();
+    for (const c of s.classes.values()) for (const p of c.parents) {
+      if (!children.has(p)) children.set(p, []);
+      children.get(p)!.push(c.uri);
+    }
+    const hidden = new Set<string>();
+    for (const root of o.collapsed) {
+      if (!visible.has(root) || hidden.has(root)) continue;
+      const below = new Set<string>();
+      const stack = [...(children.get(root) ?? [])];
+      while (stack.length) {
+        const x = stack.pop()!;
+        if (below.has(x) || x === root) continue;
+        below.add(x);
+        stack.push(...(children.get(x) ?? []));
+      }
+      const states = [...below].map((x) => o.states?.[x]);
+      const state = states.includes('rejected') ? 'rejected' : states.includes('awaiting') ? 'awaiting' : undefined;
+      folded.set(root, { n: below.size, state });
+      below.forEach((x) => hidden.add(x));
+    }
+    for (const x of hidden) { visible.delete(x); folded.delete(x); }
+  }
   const zh = o.lang.startsWith('zh');
   const palette = hierarchyRoots(s);
   const out: ElementDef[] = [];
@@ -209,6 +247,8 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
       .sort((a, b) => a.label.localeCompare(b.label, o.lang));
     // A research record's card shows its id and a short name (2026-11-30, research-view.ts).
     let label = kindOf(uri) ? cardText(name) : name;
+    const fold = folded.get(uri);
+    if (fold) label = `${label}\n+${fold.n} folded`;
     const open = fields.length > 0 && (o.showFields || o.expanded.has(uri));
     if (open) {
       const lines = fields.slice(0, maxFields).map((f) => (f.code ? `${f.label}   ${f.code}` : f.label));
@@ -224,7 +264,7 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
         ? { color: kindColor(kindOf(uri)!), group: kindLabel(kindOf(uri)!) }
         : { color: colorOf(s, uri, palette), group: groupOf(s, uri, o.lang) }) },
       // A research record that awaits the owner, or that he rejected, is marked (2026-11-29).
-      classes: [open ? 'card open' : 'card', ...(o.states?.[uri] && o.states[uri] !== 'accepted' ? [`state-${o.states[uri]}`] : [])].join(' '),
+      classes: [open ? 'card open' : 'card', ...markOf(o.states?.[uri], fold?.state), ...(fold ? ['folded'] : [])].join(' '),
     });
   }
   // A named research relation replaces the unnamed subclass edge between the same two records
