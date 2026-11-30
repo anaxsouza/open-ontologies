@@ -29,8 +29,6 @@ export interface GNode {
   kind?: string;
   /** Where a judged research record stands with the owner (research-view.ts). */
   state?: ResearchState;
-  /** How many links touch this record, on a research graph: it sizes the node (step 4). */
-  degree?: number;
 }
 
 // The record kind of a research view class lives in research-view.ts, shared with the Graph view.
@@ -208,11 +206,6 @@ export function toGraphData(graph: GraphView, origin: GraphOrigin): { nodes: GNo
     .filter((e) => known.has(e.source) && known.has(e.target) && !named.has(`${e.source}\n${e.target}`))
     .map((e) => ({ source: e.source, target: e.target, warrant: (e.warrant ?? 'asserted') as Warrant }));
   for (const r of rels) links.push({ source: r.from, target: r.to, warrant: 'asserted', label: r.label });
-  if (research) {
-    const deg = new Map<string, number>();
-    for (const l of links) for (const e of [l.source, l.target]) deg.set(e, (deg.get(e) ?? 0) + 1);
-    for (const n of nodes) n.degree = deg.get(n.id) ?? 0;
-  }
   // Components are computed over the ONTOLOGY only. The pipeline is pinned, so
   // letting it join a component would drag that component onto the pins.
   const ontology = nodes.filter((n) => n.role === 'class');

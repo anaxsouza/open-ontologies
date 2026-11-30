@@ -50,72 +50,34 @@ const ROLE_VAL: Record<NodeRole, number> = { kernel: 22, tool: 9, class: 2.2 };
 const NODE_REL_SIZE = 4;
 
 /**
- * The value a node is sized by. A research record grows with the links that touch it (step 4,
- * 2026-11-29), so the records the research hangs on stand out; the sphere's radius goes with the
- * cube root of this value, so a hub reads as larger without swamping its neighbours.
+ * The value a node is sized by. Research records are all one small size (2026-11-30). Step 4 of
+ * 2026-11-29 sized them by degree and labelled the structure in place; the owner found the result
+ * "too much", nodes too large, and the evidence agreed: size is read as area (double the radius,
+ * four times the look), perspective already makes near nodes look larger, and in a tree the degree
+ * mostly counts children, which position shows already. See the synthesis
+ * knowledge/syntheses/2026/2026-11-30-gold-standard-research-structure-visualization.md.
  */
+const RESEARCH_VAL = 1;
 function valOf(g: GNode): number {
-  return g.degree !== undefined ? 2 + 2 * g.degree : ROLE_VAL[g.role];
+  return g.kind !== undefined ? RESEARCH_VAL : ROLE_VAL[g.role];
 }
 
 /**
- * The research structure, whose records keep their name in view (step 4): the question, its sides
- * and the fronts. The rest keeps its name on hover, as before: at 59 records, naming every one
- * buries the picture. The name shown is the record's id (F-vision), the full label stays on hover.
+ * What is drawn beside a node's sphere: a thin state ring on the records that need the owner.
+ * Names stay on hover (2026-11-30): labels fixed in 3D tilt, overlap and compete with the structure;
+ * the Graph view is where records are read by name.
  */
-const NAMED_KINDS = new Set(['question', 'side', 'front']);
-
-function shortName(g: GNode): string {
-  const m = /^\S+\s+\S+\s+([^:\s]+)/.exec(g.name);
-  return m ? m[1] : g.name;
-}
-
-const textMaterials = new Map<string, THREE.SpriteMaterial>();
-function textSprite(text: string, color: string): THREE.Sprite {
-  const key = `${color}\n${text}`;
-  let m = textMaterials.get(key);
-  const font = 28;
-  const c = document.createElement('canvas');
-  const ctx0 = c.getContext('2d');
-  if (!ctx0) throw new Error('Graph3D: no 2D canvas context for a label');
-  ctx0.font = `600 ${font}px ui-monospace, monospace`;
-  const w = Math.ceil(ctx0.measureText(text).width) + 16;
-  if (!m) {
-    c.width = w;
-    c.height = font + 12;
-    const ctx = c.getContext('2d') as CanvasRenderingContext2D;
-    ctx.font = `600 ${font}px ui-monospace, monospace`;
-    ctx.fillStyle = 'rgba(2,6,23,.75)';
-    ctx.fillRect(0, 0, c.width, c.height);
-    ctx.fillStyle = color;
-    ctx.textBaseline = 'middle';
-    ctx.fillText(text, 8, c.height / 2);
-    m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
-    textMaterials.set(key, m);
-  }
-  const sprite = new THREE.Sprite(m);
-  const h = 4.2;
-  sprite.scale.set((h * w) / (font + 12), h, 1);
-  return sprite;
-}
-
-/** What is drawn beside a node's sphere: its state ring and, for the structure, its name. */
 function extras(g: GNode): THREE.Object3D | undefined {
-  const r = Math.cbrt(valOf(g)) * NODE_REL_SIZE;
-  const group = new THREE.Group();
-  if (g.state === 'awaiting' || g.state === 'rejected') group.add(ringSprite(STATE_COLOR[g.state], r));
-  if (g.kind && NAMED_KINDS.has(g.kind)) {
-    const t = textSprite(shortName(g), kindColor(g.kind));
-    t.position.set(0, r + 4, 0);
-    group.add(t);
-  }
-  return group.children.length ? group : undefined;
+  if (g.state !== 'awaiting' && g.state !== 'rejected') return undefined;
+  return ringSprite(STATE_COLOR[g.state], Math.cbrt(valOf(g)) * NODE_REL_SIZE);
 }
 
 /**
  * A ring around a research record that needs the owner (step 3, 2026-11-29): amber while it
- * awaits his verdict, red once rejected; accepted records carry none. A sprite, so it faces the
- * camera from every angle; one material per colour, shared by every ring of that colour.
+ * awaits his verdict, red once rejected; accepted records carry none. Thin and close to the node
+ * since 2026-11-30: a thick halo on 10 of 59 nodes drowned the structure, and a highlight only
+ * works when it is sparse. A sprite, so it faces the camera from every angle; one material per
+ * colour, shared by every ring of that colour.
  */
 const ringMaterials = new Map<string, THREE.SpriteMaterial>();
 function ringSprite(color: string, radius: number): THREE.Sprite {
@@ -126,15 +88,15 @@ function ringSprite(color: string, radius: number): THREE.Sprite {
     const ctx = c.getContext('2d');
     if (!ctx) throw new Error('Graph3D: no 2D canvas context for the state ring');
     ctx.strokeStyle = color;
-    ctx.lineWidth = 12;
+    ctx.lineWidth = 7;
     ctx.beginPath();
-    ctx.arc(64, 64, 52, 0, Math.PI * 2);
+    ctx.arc(64, 64, 58, 0, Math.PI * 2);
     ctx.stroke();
     m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
     ringMaterials.set(color, m);
   }
   const sprite = new THREE.Sprite(m);
-  const d = radius * 2 * 1.9;
+  const d = radius * 2 * 1.45;
   sprite.scale.set(d, d, 1);
   return sprite;
 }
