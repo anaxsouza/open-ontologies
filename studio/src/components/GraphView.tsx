@@ -71,6 +71,18 @@ const iri = (u: string) => `<${u.replace(/[<>"{}|^`\\\s]/g, '')}>`;
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
 const FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif';
+/** A diamond drawn just below a card, centred: the state decorator (see the node.state-* rules). */
+function decorator(color: string, filled: boolean): StylesheetStyle['style'] {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14">`
+    + `<path d="M7 1 L13 7 L7 13 L1 7 Z" fill="${filled ? color : '#1e1e2e'}" stroke="${color}" stroke-width="2"/></svg>`;
+  return {
+    'background-image': `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
+    'background-width': '14px', 'background-height': '14px',
+    'background-position-x': '50%', 'background-position-y': '100%', 'background-offset-y': 15,
+    'background-clip': 'none', 'background-image-containment': 'over', 'bounds-expansion': 16,
+  } as StylesheetStyle['style'];
+}
+
 const STYLE: StylesheetStyle[] = [
   { selector: 'node', style: {
     label: 'data(label)', 'font-family': FONT, 'font-size': 12, color: '#cdd6f4',
@@ -89,8 +101,13 @@ const STYLE: StylesheetStyle[] = [
   { selector: 'node.group', style: { 'border-style': 'dashed', 'background-color': '#181825' } },
   // Research records that need the owner (2026-11-29, research-view.ts). Before
   // node:selected, so a selected record still shows as selected.
-  { selector: 'node.state-awaiting', style: { 'border-color': STATE_COLOR.awaiting, 'border-width': 3, 'border-style': 'dashed' } },
-  { selector: 'node.state-rejected', style: { 'border-color': STATE_COLOR.rejected, 'border-width': 3 } },
+  // Since 2026-11-30 the mark is a small diamond under the card, after GSN's "undeveloped" decorator
+  // (a claim still without evidence), instead of a recoloured dashed border: the border keeps the
+  // record's kind, and a small, sparse mark is what stays readable (synthesis
+  // knowledge/syntheses/2026/2026-11-30-gold-standard-research-structure-visualization.md).
+  // Hollow amber: awaits the owner's verdict. Filled red: he rejected it.
+  { selector: 'node.state-awaiting', style: decorator(STATE_COLOR.awaiting, false) },
+  { selector: 'node.state-rejected', style: decorator(STATE_COLOR.rejected, true) },
   { selector: 'node:selected', style: { 'border-color': '#ffffff', 'border-width': 4 } },
   { selector: 'edge', style: {
     width: 1.4, 'curve-style': 'bezier', 'line-color': '#7f849c', 'target-arrow-color': '#7f849c',
