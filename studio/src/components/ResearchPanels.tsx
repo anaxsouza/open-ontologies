@@ -10,7 +10,7 @@ import {
 /**
  * The sidebar on a research graph (2026-11-30, owner's option a): rules, what awaits him, claims
  * with how their evidence is counted, and his decisions. Data and reasons: lib/research-panels.ts.
- * Reloads whenever the graph changes (the live thesis loop replaces the store), like the views.
+ * Reloads whenever the graph changes (the live research loop replaces the store), like the views.
  */
 type Tab = 'rules' | 'awaiting' | 'claims';
 

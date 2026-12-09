@@ -113,9 +113,9 @@ describe('instance neighbourhood', () => {
 
 // Local change, 2026-11-29: a research graph keeps only its view classes, as the 3D view does.
 describe('buildSchema on a research graph', () => {
-  const V = 'https://research.invalid/p/thesis/view';
+  const V = 'https://research.invalid/p/example/view';
   const classes = rows(['c', 'label'], [
-    [`<${V}>`, '"Project thesis"'], [`<${V}/front/F1>`, '"F1"'], [`<${V}/claim/C1>`, '"C1"'],
+    [`<${V}>`, '"Project example"'], [`<${V}/front/F1>`, '"F1"'], [`<${V}/claim/C1>`, '"C1"'],
     ['<https://research.invalid/ontology#Front>', '"Front"'],
   ]);
   const sub = rows(['s', 'o'], [[`<${V}/front/F1>`, `<${V}>`], [`<${V}/claim/C1>`, `<${V}/front/F1>`]]);
@@ -145,7 +145,7 @@ describe('buildSchema on a research graph', () => {
 import { isCrossLink, primaryParent } from '../research-view';
 
 describe('research cross links', () => {
-  const V = 'https://research.invalid/thesis/view';
+  const V = 'https://research.invalid/example/view';
   const q = `${V}/question/Q`, f1 = `${V}/front/F1`, f2 = `${V}/front/F2`;
   const e2 = `${V}/experiment/E2`, r1 = `${V}/result/R1`, c = `${V}/claim/C`, r2 = `${V}/result/R2`;
   const parents: Record<string, string[]> = { [f1]: [q], [f2]: [q], [e2]: [f2, r1], [r1]: [], [r2]: [e2], [c]: [r1, r2] };

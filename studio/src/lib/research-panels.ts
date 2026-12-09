@@ -3,8 +3,8 @@
  *
  * Why this file exists: the sidebar's tabs (Findings, Corpus, Compare, Validation, Chat) are the
  * upstream demonstration of a DCAT-US catalogue; they validate that demo's shapes whatever is
- * loaded, so on the owner's thesis they showed nothing of his (owner: "pq essa lateral é inutil?
- * não aparece nada"). He chose option (a): on a research graph the sidebar shows the research
+ * loaded, so on the owner's research project they showed nothing of his (owner: the sidebar looked useless,
+ * nothing of his own was in it). He chose option (a): on a research graph the sidebar shows the research
  * instead. Everything here is read from triples research-methods' research_graph.py already
  * writes, so the sidebar adds no engine tool and invents nothing:
  * - Rules: each rl:RuleFailure (rule, severity, message, the record it is about) and the rules with

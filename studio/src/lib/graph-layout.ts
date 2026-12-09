@@ -3,7 +3,7 @@
  *
  * Moved out of GraphView.tsx on 2026-11-30, when research graphs gained cross links and the layout
  * learned to keep each record kind on its own layer (research-view.ts KIND_RANK): the owner's
- * screenshot of the interconnected thesis showed dagre, fed every edge, pulling claims mid-canvas.
+ * screenshot of the interconnected research graph showed dagre, fed every edge, pulling claims mid-canvas.
  */
 import type { Collection, Core, NodeSingular } from 'cytoscape';
 import type cytoscape from 'cytoscape';

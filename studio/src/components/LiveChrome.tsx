@@ -245,7 +245,7 @@ export function LiveChrome({ children }: { children: React.ReactNode }) {
             compare), the same tree the replay build renders. On a research
             graph it is replaced by the research panels (2026-11-30, owner's
             option a): the demo validates a DCAT-US catalogue and showed
-            nothing of the thesis. */}
+            nothing of the project. */}
         <div className="w-96 border-l overflow-hidden flex flex-col"
              style={{ borderColor: 'var(--border)', background: 'var(--bg-secondary)' }}>
           {isResearch ? <ResearchPanels /> : children}

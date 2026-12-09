@@ -156,8 +156,8 @@ export function buildStates(views: string[], rows: Record<string, string>[]): Re
 /**
  * A research record's card as two short lines: its id, then its name cut to fit. The view-class label
  * research_graph.py writes carries the kind mark and word, the id, the name, then the role in
- * brackets and old aliases ("▶ Front F-vision: vision: does attention ... [external-validity]
- * (aliases: V)"). On a card the kind is already the colour and the full label stays in the
+ * brackets and old aliases ("▶ Front F-example: sample: does the widget keep its shape ... [robustness]
+ * (aliases: X)"). On a card the kind is already the colour and the full label stays in the
  * inspector, so the card keeps what is read at a glance (synthesis 2026-11-30, small cards).
  * A label that does not follow that shape is returned whole rather than guessed at.
  */
