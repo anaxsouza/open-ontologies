@@ -6,7 +6,7 @@ import { kindColor, kindLabel, KIND_COLOR, STATE_COLOR, STATE_LABEL } from '../l
 import { emptyGraphText, legendParts, type GraphOrigin } from '../lib/graph-legend';
 import {
   componentCentres, short, toGraphData, warrantCounts,
-  type GLink, type GNode, type NodeRole, type SimNode,
+  ringStyle, type GLink, type GNode, type NodeRole, type SimNode,
 } from '../lib/graph3d-model';
 
 /**
@@ -69,9 +69,11 @@ function valOf(g: GNode): number {
  */
 function extras(g: GNode): THREE.Object3D | undefined {
   // 'pendingWord' (2026-12-09, a user decision): a verdict or claim without the user's word gets a
-  // ring in a quiet grey, so it is seen but not counted with the results that await the user.
-  if (g.state !== 'awaiting' && g.state !== 'rejected' && g.state !== 'pendingWord') return undefined;
-  return ringSprite(STATE_COLOR[g.state], Math.cbrt(valOf(g)) * NODE_REL_SIZE);
+  // ring that is grey, thinner and fainter (graph3d-model.ts ringStyle), so it is seen but not
+  // counted with the results that await the user.
+  const style = ringStyle(g.state);
+  if (!style) return undefined;
+  return ringSprite(style, Math.cbrt(valOf(g)) * NODE_REL_SIZE);
 }
 
 /**
@@ -79,23 +81,24 @@ function extras(g: GNode): THREE.Object3D | undefined {
  * awaits his verdict, red once rejected; accepted records carry none. Thin and close to the node
  * since 2026-11-30: a thick halo on 10 of 59 nodes drowned the structure, and a highlight only
  * works when it is sparse. A sprite, so it faces the camera from every angle; one material per
- * colour, shared by every ring of that colour.
+ * style, shared by every ring of that style.
  */
 const ringMaterials = new Map<string, THREE.SpriteMaterial>();
-function ringSprite(color: string, radius: number): THREE.Sprite {
-  let m = ringMaterials.get(color);
+function ringSprite(style: { color: string; lineWidth: number; opacity: number }, radius: number): THREE.Sprite {
+  const key = `${style.color}|${style.lineWidth}|${style.opacity}`;
+  let m = ringMaterials.get(key);
   if (!m) {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
     const ctx = c.getContext('2d');
     if (!ctx) throw new Error('Graph3D: no 2D canvas context for the state ring');
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 7;
+    ctx.strokeStyle = style.color;
+    ctx.lineWidth = style.lineWidth;
     ctx.beginPath();
     ctx.arc(64, 64, 58, 0, Math.PI * 2);
     ctx.stroke();
-    m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false });
-    ringMaterials.set(color, m);
+    m = new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, opacity: style.opacity });
+    ringMaterials.set(key, m);
   }
   const sprite = new THREE.Sprite(m);
   const d = radius * 2 * 1.45;
