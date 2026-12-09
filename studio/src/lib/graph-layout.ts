@@ -4,6 +4,16 @@
  * Moved out of GraphView.tsx on 2026-11-30, when research graphs gained cross links and the layout
  * learned to keep each record kind on its own layer (research-view.ts KIND_RANK): the owner's
  * screenshot of the interconnected research graph showed dagre, fed every edge, pulling claims mid-canvas.
+ *
+ * 2026-12-09 (Studio plan v3, Step 1): a band wider than the canvas used to run off its sides (a dozen
+ * folded fronts in one row), and every kind kept its rank's height even when nothing of that kind
+ * was visible, so the conclusions fell below the first screen. Now a band wraps into balanced lines
+ * sized from the canvas (layerLines), bands with nothing visible take no space (bandOffsets), a card
+ * attached to another (a claim under its folded front, graph-model.ts) is stacked beneath it, and
+ * the first view follows explicit zoom rules (firstView). `layerLines`, `bandOffsets` and
+ * `firstView` know nothing about research records; they are meant for an upstream PR.
+ * Rejected: letting cytoscape's fit pick the zoom (it shrinks the text to unreadable on a wide
+ * band) and a scrolling band (cards out of sight are cards he does not see).
  */
 import type { Collection, Core, NodeSingular } from 'cytoscape';
 import type cytoscape from 'cytoscape';
@@ -11,21 +21,37 @@ import { KIND_RANK, kindOf } from './research-view';
 
 export const DAGRE = { name: 'dagre', rankDir: 'TB', nodeSep: 36, rankSep: 90, edgeSep: 14, animate: false, fit: false };
 
+/** The zoom below which card text is too small to read, and the one a wrapped band is sized for. */
+export const READABLE_ZOOM = 0.75;
+export const MIN_FIRST_ZOOM = 0.6;
+/** Vertical gap between the lines of a band, and between bands. */
+const BAND_GAP = 60;
+/** Gap between a card and the card attached under it. */
+const STACK_GAP = 10;
+
+export interface Box { x1: number; y1: number; x2: number; y2: number }
+export interface Size { w: number; h: number }
+export interface Pos { x: number; y: number }
+
 /**
  * Lay out each connected component with dagre, then shelf-pack the
  * components towards the viewport's aspect ratio. Plain dagre puts
  * unconnected classes side by side in one very wide row.
+ * `canvasWidth` (2026-12-09) is the drawing area's width in pixels: research bands wrap to it.
  */
-export function packedDagre(cy: Core, aspect: number) {
+export function packedDagre(cy: Core, aspect: number, canvasWidth: number) {
   const gap = 48;
   // Cross links between research records (2026-11-30, research-view.ts KIND_RANK) neither join
   // components nor order the layers: only the tree is laid out, then each record snaps to its kind's
   // layer, so a claim fed by five fronts stays on the claim layer instead of floating mid-canvas.
-  const tree = cy.elements().not('.cross');
+  // An attached card (2026-12-09) has no tree edge; it joins the component of the card it hangs under.
+  const attached = cy.nodes().filter((n: NodeSingular) => !!n.data('attachedTo'));
+  const tree = cy.elements().not('.cross').not(attached);
   const comps = tree.components().map((c: Collection) => {
     c.layout(DAGRE as cytoscape.LayoutOptions).run();
-    snapToKindLayers(c);
-    return { c, bb: c.boundingBox({}) };
+    const withAttached = c.union(attached.filter((n: NodeSingular) => c.getElementById(n.data('attachedTo')).nonempty()));
+    snapToKindLayers(withAttached, canvasWidth);
+    return { c: withAttached, bb: withAttached.boundingBox({}) };
   });
   comps.sort((a, b) => b.bb.h - a.bb.h || b.bb.w - a.bb.w);
   const area = comps.reduce((sum, x) => sum + (x.bb.w + gap) * (x.bb.h + gap), 0);
@@ -41,30 +67,134 @@ export function packedDagre(cy: Core, aspect: number) {
 }
 
 /**
- * Put every research record of a component on its kind's layer (2026-11-30), keeping dagre's
- * left-to-right order inside a layer and pushing apart cards that the snap made overlap. Classes of
- * any other ontology are left where dagre put them.
+ * Split a row of cards into balanced lines no wider than `maxWidth`. The number of lines is the
+ * fewest for which every line fits; the cards are then spread `ceil(n / lines)` per line, in order,
+ * so 11 cards that fit 10 to a line make 6 + 5, never 10 + 1. `x` is each card's centre, with every
+ * line centred on 0. A card wider than `maxWidth` gets a line of its own (it cannot be made to fit).
  */
-export function snapToKindLayers(c: Collection) {
+export function layerLines(widths: number[], maxWidth: number, gap: number): { line: number; x: number }[] {
+  const n = widths.length;
+  if (n === 0) return [];
+  const fits = (per: number) => {
+    for (let i = 0; i < n; i += per) {
+      const chunk = widths.slice(i, i + per);
+      if (chunk.length > 1 && chunk.reduce((s, w) => s + w, 0) + gap * (chunk.length - 1) > maxWidth) return false;
+    }
+    return true;
+  };
+  let lines = 1;
+  while (lines < n && !fits(Math.ceil(n / lines))) lines += 1;
+  const per = Math.ceil(n / lines);
+  const out: { line: number; x: number }[] = [];
+  for (let i = 0; i < n; i += per) {
+    const chunk = widths.slice(i, i + per);
+    const total = chunk.reduce((s, w) => s + w, 0) + gap * (chunk.length - 1);
+    let left = -total / 2;
+    for (const w of chunk) {
+      out.push({ line: i / per, x: left + w / 2 });
+      left += w + gap;
+    }
+  }
+  return out;
+}
+
+/**
+ * The top of each band, top to bottom. Only ranks that hold a visible card get a band, so an empty
+ * kind takes no space; each line of a band takes `step` (or `pitch.get(rank)`, a band's own line
+ * height plus gap), so a band wrapped into two lines pushes the next band down by one line.
+ */
+export function bandOffsets(ranksWithNodes: number[], lineCounts: Map<number, number>, step: number,
+                            pitch?: Map<number, number>): Map<number, number> {
+  const out = new Map<number, number>();
+  let y = 0;
+  for (const r of [...new Set(ranksWithNodes)].sort((a, b) => a - b)) {
+    out.set(r, y);
+    y += (lineCounts.get(r) ?? 1) * (pitch?.get(r) ?? step);
+  }
+  return out;
+}
+
+/**
+ * The first view of a laid-out graph: fit everything when that is possible at a zoom of at least
+ * `min` (0.6, about 10 px text at a 16 px card font), capped at `max`; otherwise stay at `min` and put
+ * `keepBox` (what must be seen: the band holding the conclusions) fully in view at the bottom of the
+ * canvas, centred across, letting what lies above it run off the top. Pan is cytoscape's: a model
+ * point p renders at p * zoom + pan. Fitting at 0.75 or more is the first rule; between 0.6 and 0.75
+ * the largest zoom that fits is the second; both fall out of taking the fit zoom whenever it is >= min.
+ */
+export function firstView(contentBox: Box, keepBox: Box, canvas: Size,
+                          opts: { min?: number; max?: number; padding?: number } = {}): { zoom: number; pan: Pos } {
+  const min = opts.min ?? MIN_FIRST_ZOOM, max = opts.max ?? 1, pad = opts.padding ?? 24;
+  const w = Math.max(1, contentBox.x2 - contentBox.x1), h = Math.max(1, contentBox.y2 - contentBox.y1);
+  const fit = Math.min((canvas.w - 2 * pad) / w, (canvas.h - 2 * pad) / h);
+  if (fit >= min) {
+    const zoom = Math.min(fit, max);
+    return { zoom, pan: { x: (canvas.w - zoom * (contentBox.x1 + contentBox.x2)) / 2, y: (canvas.h - zoom * (contentBox.y1 + contentBox.y2)) / 2 } };
+  }
+  const zoom = min;
+  return { zoom, pan: { x: (canvas.w - zoom * (keepBox.x1 + keepBox.x2)) / 2, y: canvas.h - pad - zoom * keepBox.y2 } };
+}
+
+/**
+ * Put every research record of a component on its kind's band (2026-11-30), keeping dagre's
+ * left-to-right order inside a band. Since 2026-12-09 a band wraps into balanced lines no wider
+ * than the canvas at the readable zoom (`canvasWidth / READABLE_ZOOM`), bands are centred on one
+ * axis, empty bands take no space, and a card with `attachedTo` is stacked under that card, the
+ * pair taking one column of its line. Classes of any other ontology are left where dagre put them.
+ */
+export function snapToKindLayers(c: Collection, canvasWidth: number) {
   const nodes = c.nodes().filter((n: NodeSingular) => KIND_RANK[kindOf(n.id()) ?? ''] !== undefined);
   if (nodes.empty()) return;
   const top = c.boundingBox({}).y1;
-  const step = Math.max(...nodes.map((n: NodeSingular) => n.outerHeight())) + DAGRE.rankSep;
-  const layers = new Map<number, NodeSingular[]>();
+  const ids = new Set(nodes.map((n: NodeSingular) => n.id()));
+  const under = new Map<string, NodeSingular[]>();
+  const bands = new Map<number, NodeSingular[]>();
   nodes.forEach((n: NodeSingular) => {
-    const r = KIND_RANK[kindOf(n.id())!];
-    if (!layers.has(r)) layers.set(r, []);
-    layers.get(r)!.push(n);
-  });
-  for (const [r, row] of layers) {
-    row.sort((a, b) => a.position('x') - b.position('x'));
-    let right = -Infinity;
-    for (const n of row) {
-      const half = n.outerWidth() / 2;
-      const x = Math.max(n.position('x'), right + DAGRE.nodeSep + half);
-      n.position({ x, y: top + (r + 1) * step });
-      right = x + half;
+    const host = n.data('attachedTo') as string | undefined;
+    if (host && ids.has(host)) {
+      if (!under.has(host)) under.set(host, []);
+      under.get(host)!.push(n);
+      return;
     }
+    const r = KIND_RANK[kindOf(n.id())!];
+    if (!bands.has(r)) bands.set(r, []);
+    bands.get(r)!.push(n);
+  });
+  for (const list of under.values()) list.sort((a, b) => a.id().localeCompare(b.id()));
+  const colW = (n: NodeSingular) => Math.max(n.outerWidth(), ...(under.get(n.id()) ?? []).map((a) => a.outerWidth()));
+  const colH = (n: NodeSingular) => n.outerHeight() + (under.get(n.id()) ?? []).reduce((s, a) => s + STACK_GAP + a.outerHeight(), 0);
+  const maxWidth = canvasWidth / READABLE_ZOOM;
+  const placed = new Map<number, { row: NodeSingular[]; lines: { line: number; x: number }[] }>();
+  const lineCounts = new Map<number, number>(), pitch = new Map<number, number>();
+  for (const [r, row] of bands) {
+    row.sort((a, b) => a.position('x') - b.position('x'));
+    const lines = layerLines(row.map(colW), maxWidth, DAGRE.nodeSep);
+    placed.set(r, { row, lines });
+    lineCounts.set(r, Math.max(...lines.map((l) => l.line)) + 1);
+    pitch.set(r, Math.max(...row.map(colH)) + BAND_GAP);
+  }
+  const ys = bandOffsets([...bands.keys()], lineCounts, 0, pitch);
+  for (const [r, { row, lines }] of placed) {
+    const p = pitch.get(r)!;
+    row.forEach((n, i) => {
+      const lineTop = top + ys.get(r)! + lines[i].line * p;
+      const x = lines[i].x;
+      n.position({ x, y: lineTop + n.outerHeight() / 2 });
+      let y = lineTop + n.outerHeight() + STACK_GAP;
+      for (const a of under.get(n.id()) ?? []) {
+        a.position({ x, y: y + a.outerHeight() / 2 });
+        y += a.outerHeight() + STACK_GAP;
+      }
+    });
   }
 }
 
+/** The box of the band holding `rank`'s cards and what is attached under them (for firstView). */
+export function bandBox(cy: Core, rank: number): Box | undefined {
+  const band = cy.nodes().filter((n: NodeSingular) => !n.data('attachedTo') && KIND_RANK[kindOf(n.id()) ?? ''] === rank);
+  if (band.empty()) return undefined;
+  const ids = new Set(band.map((n: NodeSingular) => n.id()));
+  const all = band.union(cy.nodes().filter((n: NodeSingular) => ids.has(n.data('attachedTo'))));
+  const bb = all.boundingBox({});
+  return { x1: bb.x1, y1: bb.y1, x2: bb.x2, y2: bb.y2 };
+}

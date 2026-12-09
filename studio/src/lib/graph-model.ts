@@ -295,7 +295,8 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
         ...(attachedTo.has(uri) ? { attachedTo: attachedTo.get(uri) } : {}),
         ...(fold ? { awaiting: fold.awaiting } : {}) },
       // A research record that awaits the owner, or that he rejected, is marked (2026-11-29).
-      classes: [open ? 'card open' : 'card', ...markOf(o.states?.[uri], fold?.state), ...(fold ? ['folded'] : [])].join(' '),
+      // 'research' (2026-12-09) gives research cards their own font size in the Graph view.
+      classes: [open ? 'card open' : 'card', ...(kindOf(uri) ? ['research'] : []), ...markOf(o.states?.[uri], fold?.state), ...(fold ? ['folded'] : [])].join(' '),
     });
   }
   // A named research relation replaces the unnamed subclass edge between the same two records

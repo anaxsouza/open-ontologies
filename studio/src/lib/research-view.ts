@@ -246,3 +246,15 @@ export function isCrossLink(a: string, b: string, parentsOf: (x: string) => stri
   if (!kindOf(a) || !kindOf(b)) return false;
   return primaryParent(a, parentsOf(a)) !== b && primaryParent(b, parentsOf(b)) !== a;
 }
+
+// ------------------------------------------------------------- first fold (2026-12-09, Step 1)
+
+/**
+ * What the Graph view folds when a research graph is first drawn: every front. Studio plan v3,
+ * Step 1: about two dozen cards (project, question, sides, folded fronts and the conclusions under
+ * them) is a first screen the owner can read; the whole tree is not. Applied once per load of the
+ * view, never after he has folded or unfolded anything (Step 2 makes that survive a reload).
+ */
+export function initialCollapsed(views: Iterable<string>): Set<string> {
+  return new Set([...views].filter((v) => kindOf(v) === 'front'));
+}
