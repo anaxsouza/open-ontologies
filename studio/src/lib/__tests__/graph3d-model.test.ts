@@ -145,3 +145,20 @@ describe('research graph', () => {
     expect(nodes.every((n) => n.kind === undefined)).toBe(true)
   })
 })
+
+// 2026-12-09: the user's decision is that a verdict or claim without a word gets a quiet ring; in
+// 3D it rendered as visible as the amber awaiting ring, so its style is pinned here.
+import { ringStyle } from '../graph3d-model'
+
+describe('ringStyle', () => {
+  it('draws the pendingWord ring thinner, fainter and grey next to the awaiting ring', () => {
+    const quiet = ringStyle('pendingWord')!, loud = ringStyle('awaiting')!
+    expect(quiet.lineWidth).toBeLessThan(loud.lineWidth)
+    expect(quiet.opacity).toBeLessThan(loud.opacity)
+    expect(quiet.color).not.toBe(loud.color)
+  })
+  it('draws no ring for an accepted record', () => {
+    expect(ringStyle('accepted')).toBeUndefined()
+    expect(ringStyle(undefined)).toBeUndefined()
+  })
+})

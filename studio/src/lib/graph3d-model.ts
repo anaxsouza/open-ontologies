@@ -5,7 +5,7 @@
  */
 import type { GraphView, Warrant } from './demo-source';
 import type { GraphOrigin } from './graph-legend';
-import { kindOf, type ResearchState } from './research-view';
+import { kindOf, STATE_COLOR, type ResearchState } from './research-view';
 
 /**
  * What a node is drawn as. `kernel` is the Lean checker, `tool` the rest of
@@ -216,4 +216,17 @@ export function toGraphData(graph: GraphView, origin: GraphOrigin): { nodes: GNo
     if (c !== undefined) n.comp = c;
   }
   return { nodes, links };
+}
+
+/**
+ * How the 3D view rings a research record by its state (2026-12-09). Amber for awaiting and red for
+ * rejected keep the original 7 px stroke at full opacity. A verdict or claim without the user's word
+ * gets a ring that the user decided must be quiet: grey, a 3 px stroke, 45% opacity. Measured
+ * before this change, it was drawn as visible as the awaiting ring, which made it read as part of
+ * the awaiting count. Accepted records, and records with no state, get no ring.
+ */
+export function ringStyle(state: ResearchState | undefined): { color: string; lineWidth: number; opacity: number } | undefined {
+  if (state === 'awaiting' || state === 'rejected') return { color: STATE_COLOR[state], lineWidth: 7, opacity: 1 };
+  if (state === 'pendingWord') return { color: STATE_COLOR.pendingWord, lineWidth: 3, opacity: 0.45 };
+  return undefined;
 }
