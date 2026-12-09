@@ -37,9 +37,11 @@ export interface Pos { x: number; y: number }
  * Lay out each connected component with dagre, then shelf-pack the
  * components towards the viewport's aspect ratio. Plain dagre puts
  * unconnected classes side by side in one very wide row.
- * `canvasWidth` (2026-12-09) is the drawing area's width in pixels: research bands wrap to it.
+ * `canvasWidth` (2026-12-09) is the drawing area's width in pixels: research bands wrap to it at
+ * `zoom` (the readable zoom for a first layout; the current zoom, if larger, when a panel toggles,
+ * since a re-wrap sized for 0.75 overflowed a canvas viewed at a larger zoom in the measured app).
  */
-export function packedDagre(cy: Core, aspect: number, canvasWidth: number) {
+export function packedDagre(cy: Core, aspect: number, canvasWidth: number, zoom = READABLE_ZOOM) {
   const gap = 48;
   // Cross links between research records (2026-11-30, research-view.ts KIND_RANK) neither join
   // components nor order the layers: only the tree is laid out, then each record snaps to its kind's
@@ -50,7 +52,7 @@ export function packedDagre(cy: Core, aspect: number, canvasWidth: number) {
   const comps = tree.components().map((c: Collection) => {
     c.layout(DAGRE as cytoscape.LayoutOptions).run();
     const withAttached = c.union(attached.filter((n: NodeSingular) => c.getElementById(n.data('attachedTo')).nonempty()));
-    snapToKindLayers(withAttached, canvasWidth);
+    snapToKindLayers(withAttached, canvasWidth, zoom);
     return { c: withAttached, bb: withAttached.boundingBox({}) };
   });
   comps.sort((a, b) => b.bb.h - a.bb.h || b.bb.w - a.bb.w);
@@ -123,16 +125,20 @@ export function bandOffsets(ranksWithNodes: number[], lineCounts: Map<number, nu
  * the largest zoom that fits is the second; both fall out of taking the fit zoom whenever it is >= min.
  */
 export function firstView(contentBox: Box, keepBox: Box, canvas: Size,
-                          opts: { min?: number; max?: number; padding?: number } = {}): { zoom: number; pan: Pos } {
+                          opts: { min?: number; max?: number; padding?: number; top?: number; bottom?: number } = {}): { zoom: number; pan: Pos } {
+  // `top` and `bottom` (2026-12-09): canvas pixels covered by overlays (the toolbar above, the legend
+  // below); the first measured screenshot showed the last line of conclusions under the legend.
   const min = opts.min ?? MIN_FIRST_ZOOM, max = opts.max ?? 1, pad = opts.padding ?? 24;
+  const top = opts.top ?? 0, bottom = opts.bottom ?? 0;
+  const availH = canvas.h - top - bottom;
   const w = Math.max(1, contentBox.x2 - contentBox.x1), h = Math.max(1, contentBox.y2 - contentBox.y1);
-  const fit = Math.min((canvas.w - 2 * pad) / w, (canvas.h - 2 * pad) / h);
+  const fit = Math.min((canvas.w - 2 * pad) / w, (availH - 2 * pad) / h);
   if (fit >= min) {
     const zoom = Math.min(fit, max);
-    return { zoom, pan: { x: (canvas.w - zoom * (contentBox.x1 + contentBox.x2)) / 2, y: (canvas.h - zoom * (contentBox.y1 + contentBox.y2)) / 2 } };
+    return { zoom, pan: { x: (canvas.w - zoom * (contentBox.x1 + contentBox.x2)) / 2, y: top + (availH - zoom * (contentBox.y1 + contentBox.y2)) / 2 } };
   }
   const zoom = min;
-  return { zoom, pan: { x: (canvas.w - zoom * (keepBox.x1 + keepBox.x2)) / 2, y: canvas.h - pad - zoom * keepBox.y2 } };
+  return { zoom, pan: { x: (canvas.w - zoom * (keepBox.x1 + keepBox.x2)) / 2, y: canvas.h - bottom - pad - zoom * keepBox.y2 } };
 }
 
 /**
@@ -142,7 +148,7 @@ export function firstView(contentBox: Box, keepBox: Box, canvas: Size,
  * axis, empty bands take no space, and a card with `attachedTo` is stacked under that card, the
  * pair taking one column of its line. Classes of any other ontology are left where dagre put them.
  */
-export function snapToKindLayers(c: Collection, canvasWidth: number) {
+export function snapToKindLayers(c: Collection, canvasWidth: number, zoom = READABLE_ZOOM) {
   const nodes = c.nodes().filter((n: NodeSingular) => KIND_RANK[kindOf(n.id()) ?? ''] !== undefined);
   if (nodes.empty()) return;
   const top = c.boundingBox({}).y1;
@@ -163,7 +169,7 @@ export function snapToKindLayers(c: Collection, canvasWidth: number) {
   for (const list of under.values()) list.sort((a, b) => a.id().localeCompare(b.id()));
   const colW = (n: NodeSingular) => Math.max(n.outerWidth(), ...(under.get(n.id()) ?? []).map((a) => a.outerWidth()));
   const colH = (n: NodeSingular) => n.outerHeight() + (under.get(n.id()) ?? []).reduce((s, a) => s + STACK_GAP + a.outerHeight(), 0);
-  const maxWidth = canvasWidth / READABLE_ZOOM;
+  const maxWidth = canvasWidth / Math.max(zoom, READABLE_ZOOM);
   const placed = new Map<number, { row: NodeSingular[]; lines: { line: number; x: number }[] }>();
   const lineCounts = new Map<number, number>(), pitch = new Map<number, number>();
   for (const [r, row] of bands) {

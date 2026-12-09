@@ -353,7 +353,8 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       // zoom when everything fits, else the fronts band and its conclusions kept in view.
       const bb = cy.elements().boundingBox({});
       const keep = bandBox(cy, KIND_RANK.front) ?? bb;
-      const v = firstView(bb, keep, { w: cy.width(), h: cy.height() });
+      // Insets: the toolbar row above and the legend (with its readout) below lie over the canvas.
+      const v = firstView(bb, keep, { w: cy.width(), h: cy.height() }, { top: 36, bottom: 56, padding: 12 });
       cy.viewport({ zoom: v.zoom, pan: v.pan });
     } else if (grew) cy.fit(undefined, 52);
     setStats(screenStats(cy));
@@ -361,7 +362,11 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
 
   // A side panel opening or closing changes the canvas without a window resize, which is the only
   // resize cytoscape listens to (2026-12-09, Step 1). Re-measure and re-wrap the bands, keeping the
-  // zoom and pan he has.
+  // zoom he has. The pan is kept too, with two corrections measured on the built app: the bands are
+  // centred on the new width (panels open on the right, so an unchanged pan left the right half cut),
+  // and when re-wrapping adds a line that pushes the fronts band and its conclusions under the
+  // legend, the view moves up just enough to bring them back (the plan's rule that conclusions stay
+  // in view outranks an unchanged pan).
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -374,7 +379,12 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       last = el.clientWidth;
       if (lastMode.current !== 'schema') return;
       const zoom = cy.zoom(), pan = { ...cy.pan() };
-      packedDagre(cy, el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 16 / 9, el.clientWidth);
+      packedDagre(cy, el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 16 / 9, el.clientWidth, zoom);
+      const bb = cy.elements().boundingBox({});
+      pan.x = cy.width() / 2 - zoom * (bb.x1 + bb.x2) / 2;
+      const keep = bandBox(cy, KIND_RANK.front);
+      const floor = cy.height() - 56 - 12;
+      if (keep && keep.y2 * zoom + pan.y > floor) pan.y -= keep.y2 * zoom + pan.y - floor;
       cy.viewport({ zoom, pan });
       setStats(screenStats(cy));
     });
