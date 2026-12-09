@@ -1,7 +1,7 @@
 import type { Chunk, Claim, Contradiction, Decision, DemoSource, Document, GraphView } from './demo-source'
 import { sparqlQuery, callTool } from './mcp-client'
 import { parseRows } from './sparql-rows'
-import { buildRelations, buildStates, kindOf, RELATIONS_QUERY, STATES_QUERY } from './research-view'
+import { AWAITING_QUERY, awaitingSet, buildRelations, buildStates, kindOf, RELATIONS_QUERY, STATES_QUERY } from './research-view'
 
 export interface LiveDeps {
   sparqlQuery: typeof sparqlQuery
@@ -124,16 +124,19 @@ export function createLiveSource(deps: LiveDeps): DemoSource {
       if (![...classes.keys()].some((iri) => kindOf(iri) !== undefined)) {
         return { classes: [...classes.values()], properties: [], edges }
       }
-      const [relRows, stateRows] = await Promise.all([
+      // The awaiting set (2026-12-09, Studio plan v3 Step 1) is the one the Graph view and the
+      // sidebar read, so the 3D view's marks count the same results as the session opening.
+      const [relRows, stateRows, awaitingRows] = await Promise.all([
         deps.sparqlQuery(RELATIONS_QUERY).then(rows),
         deps.sparqlQuery(STATES_QUERY).then(rows),
+        deps.sparqlQuery(AWAITING_QUERY).then(rows),
       ])
       return {
         classes: [...classes.values()],
         properties: [],
         edges,
         relations: buildRelations(relRows, edges.map((e) => [e.source, e.target] as [string, string])),
-        states: buildStates([...classes.keys()], stateRows),
+        states: buildStates([...classes.keys()], stateRows, awaitingSet(awaitingRows).views),
       }
     },
 

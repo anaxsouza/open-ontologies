@@ -1,7 +1,7 @@
 // The research sidebar (2026-11-30): its builders turn the engine's rows into what the panels show.
 import { describe, expect, it } from 'vitest';
-import { buildClaims, buildDecisions, buildRules, cleanLabel } from '../research-panels';
-import { buildRelations } from '../research-view';
+import { buildAwaiting, buildClaims, buildDecisions, buildRules, cleanLabel, ruleText, RULES_QUERY } from '../research-panels';
+import { awaitingSet, buildRelations } from '../research-view';
 
 const RL = 'https://research.invalid/ontology#';
 
@@ -38,5 +38,30 @@ describe('research panels', () => {
   it('does not draw the linksFront summary relation', () => {
     const rels = buildRelations([{ a: 'A', p: `${RL}linksFront`, b: 'B' }, { a: 'A', p: `${RL}cites`, b: 'B' }], []);
     expect(rels.map((r) => r.label)).toEqual(['cites']);
+  });
+  it('takes the Awaiting tab\'s results from the one awaiting set, and keeps its claim half', () => {
+    const set = awaitingSet([{ v: 'https://x.invalid/view/result/R-2', id: 'R-2' }, { v: 'https://x.invalid/view/result/R-4', id: 'R-4' }]);
+    const rows = buildAwaiting(set.ids,
+      [{ id: 'R-2', label: 'Result R-2: two' }, { id: 'R-3', label: 'Result R-3: three' }, { id: 'R-4', label: 'Result R-4: four' }],
+      [{ id: 'C-x', label: 'Claim C-x: a claim' }]);
+    expect(new Set(rows.filter((r) => r.kind === 'result').map((r) => r.id))).toEqual(set.ids);
+    expect(rows.filter((r) => r.kind === 'claim').map((r) => r.id)).toEqual(['C-x']);
+  });
+  it('fails loudly when an awaiting result has no label row', () => {
+    const rows = buildAwaiting(new Set(['R-9']), [], []);
+    expect(rows).toEqual([{ kind: 'result', id: 'R-9', label: 'R-9' }]);
+  });
+  it('shows the method\'s plain sentence for a rule, never a rule code', () => {
+    expect(RULES_QUERY).toContain('rl:plainMessage');
+    const rules = buildRules([
+      { rule: 'X1', severity: 'Warning', message: 'X1: front F-p links to no other front', plain: 'Esta frente não se liga a nenhuma outra.', id: 'F-p' },
+      { rule: 'I1', severity: 'Info', message: 'I1: result R-2 awaits a verdict', plain: 'Este resultado ainda espera o seu veredito.', id: 'R-2' },
+    ]);
+    for (const r of rules) expect(ruleText(r)).not.toMatch(/\b[A-Z]{1,2}\d[a-z]?\b/);
+    expect(ruleText(rules[0])).toBe('Esta frente não se liga a nenhuma outra.');
+  });
+  it('keeps the English message, without its code, when a failure has no plain sentence', () => {
+    const [r] = buildRules([{ rule: 'X1', severity: 'Warning', message: 'X1: front links to no other front' }]);
+    expect(ruleText(r)).toBe('front links to no other front');
   });
 });

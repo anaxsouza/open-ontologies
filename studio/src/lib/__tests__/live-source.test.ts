@@ -263,3 +263,22 @@ describe('LiveSource', () => {
     expect(callTool).not.toHaveBeenCalled()
   })
 })
+
+// Studio plan v3, Step 1 (2026-12-09): the 3D view is the second caller of buildStates and marks
+// exactly the one awaiting set (queries/awaiting.rq), like the Graph view; invented records.
+describe('LiveSource on a research graph', () => {
+  it('marks awaiting only the results of the awaiting query, and a claim without a word as pending', async () => {
+    const V = 'https://research.invalid/p/x/view'
+    const R2 = `${V}/result/R-2`, R3 = `${V}/result/R-3`, CX = `${V}/claim/C-x`
+    const sparqlQuery = vi.fn(async (q: string) => {
+      if (q.includes('rdfs:subClassOf ?b')) return enginePayload(['a', 'b'], [{ a: `<${CX}>`, b: `<${R2}>` }])
+      if (q.includes('?r rl:resultOf ?e')) return enginePayload(['v', 'id'], [{ v: `<${R2}>`, id: '"R-2"' }])
+      if (q.includes('SELECT ?v ?word')) return enginePayload(['v', 'word'], [])
+      if (q.includes('SELECT ?a ?p ?b')) return enginePayload(['a', 'p', 'b'], [])
+      return enginePayload(['c', 'l'], [{ c: `<${R2}>` }, { c: `<${R3}>` }, { c: `<${CX}>` }])
+    })
+    const src = createLiveSource({ sparqlQuery, callTool: vi.fn(async () => '{}') })
+    const g = await src.graph()
+    expect(g.states).toEqual({ [R2]: 'awaiting', [CX]: 'pendingWord' })
+  })
+})

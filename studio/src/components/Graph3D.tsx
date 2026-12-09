@@ -68,7 +68,9 @@ function valOf(g: GNode): number {
  * the Graph view is where records are read by name.
  */
 function extras(g: GNode): THREE.Object3D | undefined {
-  if (g.state !== 'awaiting' && g.state !== 'rejected') return undefined;
+  // 'pendingWord' (2026-12-09, owner's decision 3 c): a verdict or claim without his word gets a
+  // ring in a quiet grey, so it is seen but not counted with the results that await him.
+  if (g.state !== 'awaiting' && g.state !== 'rejected' && g.state !== 'pendingWord') return undefined;
   return ringSprite(STATE_COLOR[g.state], Math.cbrt(valOf(g)) * NODE_REL_SIZE);
 }
 
@@ -318,7 +320,7 @@ function Legend({ counts, links, origin }: {
 function KindLegend({ nodes }: { nodes: GNode[] }) {
   const count = new Map<string, number>();
   for (const n of nodes) if (n.kind) count.set(n.kind, (count.get(n.kind) ?? 0) + 1);
-  const marked = (['awaiting', 'rejected'] as const)
+  const marked = (['awaiting', 'pendingWord', 'rejected'] as const)
     .map((st) => ({ st, n: nodes.filter((x) => x.state === st).length }))
     .filter((x) => x.n > 0);
   if (count.size === 0) return null;

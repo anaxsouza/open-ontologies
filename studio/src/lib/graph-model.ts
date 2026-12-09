@@ -186,10 +186,14 @@ export interface SchemaViewOpts {
   collapsed?: Set<string>;
 }
 
-/** The state class a card carries: its own state, or the louder one it folds away. */
+/**
+ * The state class a card carries: its own state, or the louder one it folds away. Loudness:
+ * rejected, awaiting, then pendingWord (2026-12-09, decision 3 c: a quiet ring, never a diamond).
+ */
 function markOf(own: ResearchState | undefined, hidden: ResearchState | undefined): string[] {
   const st = own === 'rejected' || hidden === 'rejected' ? 'rejected'
-    : own === 'awaiting' || hidden === 'awaiting' ? 'awaiting' : undefined;
+    : own === 'awaiting' || hidden === 'awaiting' ? 'awaiting'
+    : own === 'pendingWord' || hidden === 'pendingWord' ? 'pendingWord' : undefined;
   return st ? [`state-${st}`] : [];
 }
 
@@ -233,7 +237,8 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
         stack.push(...(children.get(x) ?? []));
       }
       const states = [...below].map((x) => o.states?.[x]);
-      const state = states.includes('rejected') ? 'rejected' : states.includes('awaiting') ? 'awaiting' : undefined;
+      const state = states.includes('rejected') ? 'rejected' : states.includes('awaiting') ? 'awaiting'
+        : states.includes('pendingWord') ? 'pendingWord' : undefined;
       folded.set(root, { n: below.size, state });
       below.forEach((x) => hidden.add(x));
     }
@@ -248,7 +253,7 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
     const fields = dataPropsOf(s, uri)
       .map((p) => ({ label: pickLabel(p.labels, o.lang, p.uri), code: p.codes[0] }))
       .sort((a, b) => a.label.localeCompare(b.label, o.lang));
-    // A research record's card shows its id and a short name (2026-11-30, research-view.ts).
+    // A research record's card shows its short name, no id since 2026-12-09 (research-view.ts cardText).
     let label = kindOf(uri) ? cardText(name) : name;
     const fold = folded.get(uri);
     if (fold) label = `${label}\n+${fold.n} folded`;

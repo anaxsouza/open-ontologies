@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import cytoscape, { type Core, type ElementDefinition, type NodeSingular, type StylesheetStyle } from 'cytoscape';
 import dagre from 'cytoscape-dagre';
 import * as mcp from '../lib/mcp-client';
-import { buildRelations, buildStates, kindOf, RELATIONS_QUERY, STATE_COLOR, STATE_LABEL, STATES_QUERY, type ResearchRelation, type ResearchState } from '../lib/research-view';
+import { AWAITING_QUERY, awaitingSet, buildRelations, buildStates, kindOf, RELATIONS_QUERY, STATE_COLOR, STATE_LABEL, STATES_QUERY, type ResearchRelation, type ResearchState } from '../lib/research-view';
 import { onGraphChanged } from '../lib/graph-refresh';
 import { parseRows } from '../lib/sparql-rows';
 import {
@@ -46,10 +46,16 @@ const iri = (u: string) => `<${u.replace(/[<>"{}|^`\\\s]/g, '')}>`;
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
 const FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif';
-/** A diamond drawn just below a card, centred: the state decorator (see the node.state-* rules). */
-function decorator(color: string, filled: boolean): StylesheetStyle['style'] {
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14">`
-    + `<path d="M7 1 L13 7 L7 13 L1 7 Z" fill="${filled ? color : '#1e1e2e'}" stroke="${color}" stroke-width="2"/></svg>`;
+/**
+ * A mark drawn just below a card, centred: the state decorator (see the node.state-* rules). A
+ * diamond for the records the owner must act on; a ring (2026-12-09, decision 3 c) for a verdict or
+ * claim without his word, quieter so it is not read as part of the awaiting count.
+ */
+function decorator(color: string, filled: boolean, shape: 'diamond' | 'ring' = 'diamond'): StylesheetStyle['style'] {
+  const mark = shape === 'ring'
+    ? `<circle cx="7" cy="7" r="5" fill="none" stroke="${color}" stroke-width="1.5"/>`
+    : `<path d="M7 1 L13 7 L7 13 L1 7 Z" fill="${filled ? color : '#1e1e2e'}" stroke="${color}" stroke-width="2"/>`;
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 14 14">${mark}</svg>`;
   return {
     'background-image': `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`,
     'background-width': '14px', 'background-height': '14px',
@@ -83,6 +89,7 @@ const STYLE: StylesheetStyle[] = [
   // Hollow amber: awaits the owner's verdict. Filled red: he rejected it.
   { selector: 'node.state-awaiting', style: decorator(STATE_COLOR.awaiting, false) },
   { selector: 'node.state-rejected', style: decorator(STATE_COLOR.rejected, true) },
+  { selector: 'node.state-pendingWord', style: decorator(STATE_COLOR.pendingWord, false, 'ring') },
   // A research record whose descendants are folded away (2026-11-30).
   { selector: 'node.folded', style: { 'border-style': 'double', 'border-width': 4 } },
   { selector: 'node:selected', style: { 'border-color': '#ffffff', 'border-width': 4 } },
@@ -146,10 +153,12 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       if ([...sc.classes.keys()].some((u) => kindOf(u) !== undefined)) {
         const plain = (raw: string) => parseRows(raw)
           .map((r) => Object.fromEntries(Object.entries(r).map(([k, t]) => [k, t.value])));
-        const [relRows, stateRows] = await Promise.all([RELATIONS_QUERY, STATES_QUERY].map((q) => mcp.sparqlQuery(q).then(plain)));
+        // The awaiting set (2026-12-09, Studio plan v3 Step 1): the one definition, queries/awaiting.rq.
+        const [relRows, stateRows, awaitingRows] = await Promise.all(
+          [RELATIONS_QUERY, STATES_QUERY, AWAITING_QUERY].map((q) => mcp.sparqlQuery(q).then(plain)));
         const parents = [...sc.classes.values()].flatMap((ci) => ci.parents.map((p) => [ci.uri, p] as [string, string]));
         setRelations(buildRelations(relRows, parents));
-        setStates(buildStates([...sc.classes.keys()], stateRows));
+        setStates(buildStates([...sc.classes.keys()], stateRows, awaitingSet(awaitingRows).views));
       } else {
         setRelations([]);
         setStates({});
@@ -333,7 +342,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     if (seen.size > PALETTE.length) return [];
     const kinds = [...seen].map(([label, color]) => ({ label, color })).sort((a, b) => a.label.localeCompare(b.label, lang));
     // The marks for research records that need the owner, with how many carry each (2026-11-29).
-    const marks = (['awaiting', 'rejected'] as const).flatMap((st) => {
+    const marks = (['awaiting', 'pendingWord', 'rejected'] as const).flatMap((st) => {
       const n = elements.filter((e) => e.group === 'nodes' && String(e.classes ?? '').includes(`state-${st}`)).length;
       return n > 0 ? [{ label: `${STATE_LABEL[st]} (${n})`, color: STATE_COLOR[st] }] : [];
     });

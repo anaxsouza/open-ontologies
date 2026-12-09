@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildRelations, buildStates, cardText, kindOf, relationLabel } from '../research-view'
+import { awaitingSet, buildRelations, buildStates, cardText, kindOf, relationLabel } from '../research-view'
 import { toGraphData } from '../graph3d-model'
 import { buildSchema, schemaElements } from '../graph-model'
 import { parseRows } from '../sparql-rows'
@@ -77,15 +77,24 @@ describe('Graph view with relations', () => {
   })
 })
 
+describe('awaitingSet', () => {
+  it('keeps both the views and the ids of the results that wait', () => {
+    const a = awaitingSet([{ v: R1, id: 'R1' }, { v: R2, id: 'R2' }])
+    expect([...a.views].sort()).toEqual([R1, R2])
+    expect([...a.ids].sort()).toEqual(['R1', 'R2'])
+  })
+})
+
 describe('buildStates', () => {
-  const VD1 = `${V}/verdict/VD1`, VD2 = `${V}/verdict/VD2`, C2 = `${V}/claim/C2`
-  const views = [V, E1, R1, R2, VD1, VD2, C1, C2]
+  const VD1 = `${V}/verdict/VD1`, VD2 = `${V}/verdict/VD2`, VD3 = `${V}/verdict/VD3`, C2 = `${V}/claim/C2`
+  const R3 = `${V}/result/R3`
+  const views = [V, E1, R1, R2, R3, VD1, VD2, VD3, C1, C2]
   const rows = [
     { v: VD1, word: `${RL}Acceptance` }, { v: R1, word: `${RL}Acceptance` },
     { v: VD2, word: `${RL}Rejection` },
     { v: C1, word: `${RL}Acceptance` },
   ]
-  const st = buildStates(views, rows)
+  const st = buildStates(views, rows, new Set([R2]))
 
   it('reads accepted and rejected from the owner\'s word', () => {
     expect(st[VD1]).toBe('accepted')
@@ -94,9 +103,17 @@ describe('buildStates', () => {
     expect(st[C1]).toBe('accepted')
   })
 
-  it('marks a judged record with no word as awaiting (rule I1)', () => {
-    expect(st[R2]).toBe('awaiting')
-    expect(st[C2]).toBe('awaiting')
+  it('marks awaiting exactly the views of the awaiting set', () => {
+    expect(Object.keys(st).filter((v) => st[v] === 'awaiting')).toEqual([R2])
+  })
+
+  it('gives a verdict or claim without a word the quiet pending state, never the diamond', () => {
+    expect(st[C2]).toBe('pendingWord')
+    expect(st[VD3]).toBe('pendingWord')
+  })
+
+  it('gives no state to a result outside the set without a word', () => {
+    expect(st[R3]).toBeUndefined()
   })
 
   it('gives no state to kinds that are not judged', () => {
@@ -105,21 +122,24 @@ describe('buildStates', () => {
   })
 
   it('draws a record with both words as rejected', () => {
-    expect(buildStates([R1], [{ v: R1, word: `${RL}Acceptance` }, { v: R1, word: `${RL}Rejection` }])[R1]).toBe('rejected')
+    expect(buildStates([R1], [{ v: R1, word: `${RL}Acceptance` }, { v: R1, word: `${RL}Rejection` }], new Set())[R1]).toBe('rejected')
   })
 })
 
 
 describe('cardText', () => {
-  it('keeps the id and a short name, without the role and aliases', () => {
+  it('keeps only the name, without kind, id, role and aliases', () => {
+    expect(cardText('▶ Front F-p: a name [role] (aliases: P)')).toBe('a name')
+  })
+  it('cuts a long name', () => {
     expect(cardText('▶ Front F-example: sample: does the widget keep its shape under load? [robustness] (aliases: X)'))
-      .toBe('F-example\nsample: does the widget keep its shape…')
+      .toBe('sample: does the widget keep its shape…')
   })
   it('keeps a short name whole', () => {
     expect(cardText('◇ Side S-example: does the remainder give a usable answer? (aliases: Y)', 60))
-      .toBe('S-example\ndoes the remainder give a usable answer?')
+      .toBe('does the remainder give a usable answer?')
   })
-  it('shows only the id when there is no name', () => {
+  it('shows the id, visibly, when the record has no name', () => {
     expect(cardText('■ Result R-12')).toBe('R-12')
   })
   it('returns a label of another shape whole', () => {
@@ -147,7 +167,7 @@ describe('Graph view folding', () => {
 
   it('hides what lies below a folded record and counts it on the card', () => {
     expect(nodes.map((n) => n.data.id)).toEqual([F1])
-    expect(String(nodes[0].data.label)).toBe('F1\none front\n+3 folded')
+    expect(String(nodes[0].data.label)).toBe('one front\n+3 folded')
     expect(els.filter((e) => e.group === 'edges')).toHaveLength(0)
   })
 
