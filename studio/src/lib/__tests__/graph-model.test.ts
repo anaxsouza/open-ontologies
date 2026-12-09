@@ -3,7 +3,7 @@ import { parseRows } from '../sparql-rows';
 import {
   buildSchema, expandInstGraph, explodeGroup, instElements, schemaElements, seedInstGraph, summaryLinks, type NodeInfo,
 } from '../graph-model';
-import { KIND_COLOR } from '../research-view';
+import { buildStates, KIND_COLOR } from '../research-view';
 
 const EX = 'http://example.org/o#';
 const iri = (l: string) => `<${EX}${l}>`;
@@ -217,5 +217,34 @@ describe('summaryLinks', () => {
     const rel = (from: string, to: string) => ({ from, to, label: 'cites', upward: false })
     const links = summaryLinks([rel('a1', 'b1'), rel('b2', 'a2'), rel('a3', 'b1'), rel('a1', 'a2')], (v) => of[v] ?? v)
     expect(links).toEqual([{ from: 'F-p', to: 'F-q', count: 3 }])
+  })
+})
+
+// Fix round 1 (2026-12-09): decision 3 (c) end to end, from the owner's words to the card's class.
+describe('a verdict or claim without his word', () => {
+  const V = 'https://research.invalid/p/x/view'
+  const RQ = `${V}/result/R-q`, VD = `${V}/verdict/V-q`, CY = `${V}/claim/C-y`
+  const research = (vars: string[], data: string[][]) => parseRows(JSON.stringify({
+    variables: vars,
+    results: data.map((r) => Object.fromEntries(vars.map((v, i) => [v, r[i]]).filter(([, x]) => x !== ''))),
+  }))
+  const s = buildSchema(
+    research(['c', 'label'], [[`<${RQ}>`, '"■ Result R-q: a result"'], [`<${VD}>`, '"◆ Verdict V-q: a verdict"'], [`<${CY}>`, '"★ Claim C-y: a claim"']]),
+    research(['s', 'o'], [[`<${VD}>`, `<${RQ}>`], [`<${CY}>`, `<${RQ}>`]]),
+    research(['p', 't', 'label', 'code'], []),
+    research(['p', 'k', 'c'], []),
+  )
+  const states = buildStates([RQ, VD, CY], [], new Set([RQ]))
+  const els = schemaElements(s, { lang: 'en', expanded: new Set(), showFields: false, focus: null, states })
+  const cls = (id: string) => String(els.find((e) => e.data.id === id)!.classes)
+
+  it('gets the pendingWord state and class, never the awaiting diamond', () => {
+    expect([states[VD], states[CY]]).toEqual(['pendingWord', 'pendingWord'])
+    for (const id of [VD, CY]) {
+      expect(cls(id)).toContain('state-pendingWord')
+      expect(cls(id)).not.toContain('state-awaiting')
+    }
+    expect(cls(RQ)).toContain('state-awaiting')
+    expect(cls(RQ)).not.toContain('state-pendingWord')
   })
 })
