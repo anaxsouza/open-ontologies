@@ -215,7 +215,14 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
   // for overview first and detail on demand (Shneiderman; synthesis 2026-11-30). What it hides is
   // counted on its card, and the louder state among the hidden records moves onto it, so nothing
   // that needs the owner disappears from view.
-  const folded = new Map<string, { n: number; state?: ResearchState }>();
+  // Since 2026-12-09 (Studio plan v3, Step 1): a claim is never hidden. Folding a front used to take
+  // its conclusions with it, so the first screen showed none of them; now a claim under a folded
+  // front stays, marked `attachedTo` that front (the layout stacks it under the card, with no edge
+  // of its own). The folded card also counts its hidden results in the awaiting set, the number the
+  // session opening gives per front.
+  const folded = new Map<string, { n: number; awaiting: number; state?: ResearchState }>();
+  const attachedTo = new Map<string, string>();
+  const hiddenIn = new Map<string, string>();
   if (o.collapsed?.size) {
     const children = new Map<string, string[]>();
     // Research records fold along the laid-out tree only (2026-11-30, research-view.ts KIND_RANK).
@@ -236,13 +243,26 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
         below.add(x);
         stack.push(...(children.get(x) ?? []));
       }
+      const kept = [...below].filter((x) => kindOf(x) === 'claim');
+      kept.forEach((x) => { below.delete(x); attachedTo.set(x, root); });
       const states = [...below].map((x) => o.states?.[x]);
       const state = states.includes('rejected') ? 'rejected' : states.includes('awaiting') ? 'awaiting'
         : states.includes('pendingWord') ? 'pendingWord' : undefined;
-      folded.set(root, { n: below.size, state });
-      below.forEach((x) => hidden.add(x));
+      folded.set(root, { n: below.size, awaiting: states.filter((x) => x === 'awaiting').length, state });
+      below.forEach((x) => { hidden.add(x); hiddenIn.set(x, root); });
     }
-    for (const x of hidden) { visible.delete(x); folded.delete(x); }
+    for (const x of hidden) { visible.delete(x); folded.delete(x); attachedTo.delete(x); }
+    // A root folded inside another folded root is hidden itself; what it hid belongs to the outer one.
+    for (const [x, r] of hiddenIn) {
+      let top = r;
+      while (hiddenIn.has(top)) top = hiddenIn.get(top)!;
+      hiddenIn.set(x, top);
+    }
+    for (const [c, r] of attachedTo) {
+      let top = r;
+      while (hiddenIn.has(top)) top = hiddenIn.get(top)!;
+      attachedTo.set(c, top);
+    }
   }
   const zh = o.lang.startsWith('zh');
   const palette = hierarchyRoots(s);
@@ -256,7 +276,8 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
     // A research record's card shows its short name, no id since 2026-12-09 (research-view.ts cardText).
     let label = kindOf(uri) ? cardText(name) : name;
     const fold = folded.get(uri);
-    if (fold) label = `${label}\n+${fold.n} folded`;
+    // The awaiting count beside the diamond's glyph (2026-12-09): no new word on the card.
+    if (fold) label = `${label}\n+${fold.n} folded${fold.awaiting ? ` · ◆ ${fold.awaiting}` : ''}`;
     const open = fields.length > 0 && (o.showFields || o.expanded.has(uri));
     if (open) {
       const lines = fields.slice(0, maxFields).map((f) => (f.code ? `${f.label}   ${f.code}` : f.label));
@@ -270,7 +291,9 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
       // A research record takes its kind's colour and name, so the legend lists kinds (2026-11-29).
       data: { id: uri, uri, name, label, kind: 'class', ...(kindOf(uri)
         ? { color: kindColor(kindOf(uri)!), group: kindLabel(kindOf(uri)!) }
-        : { color: colorOf(s, uri, palette), group: groupOf(s, uri, o.lang) }) },
+        : { color: colorOf(s, uri, palette), group: groupOf(s, uri, o.lang) }),
+        ...(attachedTo.has(uri) ? { attachedTo: attachedTo.get(uri) } : {}),
+        ...(fold ? { awaiting: fold.awaiting } : {}) },
       // A research record that awaits the owner, or that he rejected, is marked (2026-11-29).
       classes: [open ? 'card open' : 'card', ...markOf(o.states?.[uri], fold?.state), ...(fold ? ['folded'] : [])].join(' '),
     });
@@ -286,6 +309,13 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
     return ra !== undefined && ra === rb;
   };
   const rels = (o.relations ?? []).filter((r) => visible.has(r.from) && visible.has(r.to));
+  // Links with an end folded away (2026-12-09): one quiet line per pair of folded cards, its count
+  // shown on tap. A claim attached to a folded front speaks for that front here, so a conclusion
+  // resting on another front's results links the two fronts. Drawn as a cross link, so the layout
+  // ignores it.
+  const repOf = (x: string) => hiddenIn.get(x) ?? attachedTo.get(x) ?? x;
+  const summary = summaryLinks((o.relations ?? []).filter((r) => !(visible.has(r.from) && visible.has(r.to))), repOf)
+    .filter((l) => visible.has(l.from) && visible.has(l.to));
   const named = new Set(rels.flatMap((r) => [`${r.from}\n${r.to}`, `${r.to}\n${r.from}`]));
   for (const uri of visible) {
     for (const p of s.classes.get(uri)!.parents) {
@@ -305,6 +335,13 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
       classes: cross ? (sameLayer(r.from, r.to) ? 'rel cross same' : 'rel cross') : r.upward ? 'rel up' : 'rel',
     });
   }
+  for (const l of summary) {
+    out.push({
+      group: 'edges',
+      data: { id: `sum|${l.from}|${l.to}`, source: l.from, target: l.to, label: String(l.count), count: l.count, kind: 'summary' },
+      classes: 'summary cross',
+    });
+  }
   for (const p of [...s.props.values()].sort((a, b) => a.uri.localeCompare(b.uri))) {
     if (p.kind !== 'object') continue;
     for (const d of p.domains) for (const r of p.ranges) {
@@ -317,6 +354,26 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
     }
   }
   return out;
+}
+
+/**
+ * Links between what is visible, from links between records (Studio plan v3, Step 1, 2026-12-09).
+ * `visibleOf` maps a record to the card that stands for it (itself, or the folded card hiding it).
+ * Links whose two ends map to one card are dropped; the rest are counted per unordered pair, so
+ * a row of folded fronts draws one line per linked pair rather than every citation between them.
+ * Generic: nothing here knows about research records.
+ */
+export function summaryLinks(relations: ResearchRelation[], visibleOf: (v: string) => string): { from: string; to: string; count: number }[] {
+  const by = new Map<string, { from: string; to: string; count: number }>();
+  for (const r of relations) {
+    const a = visibleOf(r.from), b = visibleOf(r.to);
+    if (a === b) continue;
+    const [from, to] = a < b ? [a, b] : [b, a];
+    const key = `${from}\n${to}`;
+    const cur = by.get(key);
+    if (cur) cur.count += 1; else by.set(key, { from, to, count: 1 });
+  }
+  return [...by.values()].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
 }
 
 // ---------------------------------------------------------------- instances

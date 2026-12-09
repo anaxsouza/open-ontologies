@@ -167,7 +167,7 @@ describe('Graph view folding', () => {
 
   it('hides what lies below a folded record and counts it on the card', () => {
     expect(nodes.map((n) => n.data.id)).toEqual([F1])
-    expect(String(nodes[0].data.label)).toBe('one front\n+3 folded')
+    expect(String(nodes[0].data.label)).toBe('one front\n+3 folded · ◆ 1')
     expect(els.filter((e) => e.group === 'edges')).toHaveLength(0)
   })
 

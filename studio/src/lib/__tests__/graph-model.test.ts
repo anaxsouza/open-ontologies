@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseRows } from '../sparql-rows';
 import {
-  buildSchema, expandInstGraph, explodeGroup, instElements, schemaElements, seedInstGraph, type NodeInfo,
+  buildSchema, expandInstGraph, explodeGroup, instElements, schemaElements, seedInstGraph, summaryLinks, type NodeInfo,
 } from '../graph-model';
 import { KIND_COLOR } from '../research-view';
 
@@ -167,3 +167,55 @@ describe('research cross links', () => {
     expect(isCrossLink('http://x/A', 'http://x/B', () => [])).toBe(false);
   });
 });
+
+// Studio plan v3, Step 1 (2026-12-09): a folded front keeps its conclusions in view and says how
+// many of its results wait for the owner; links between folded fronts become one line per pair.
+// Invented records (the fork is public).
+describe('folded fronts keep their conclusions', () => {
+  const V = 'https://research.invalid/p/x/view'
+  const FP = `${V}/front/F-p`, EP = `${V}/experiment/E-p`, RP = `${V}/result/R-p`, CX = `${V}/claim/C-x`
+  const research = (vars: string[], data: string[][]) => parseRows(JSON.stringify({
+    variables: vars,
+    results: data.map((r) => Object.fromEntries(vars.map((v, i) => [v, r[i]]).filter(([, x]) => x !== ''))),
+  }))
+  const s = buildSchema(
+    research(['c', 'label'], [[`<${FP}>`, '"▶ Front F-p: a front"'], [`<${EP}>`, '"● Experiment E-p: an experiment"'],
+      [`<${RP}>`, '"■ Result R-p: a result"'], [`<${CX}>`, '"★ Claim C-x: a conclusion"']]),
+    research(['s', 'o'], [[`<${EP}>`, `<${FP}>`], [`<${RP}>`, `<${EP}>`], [`<${CX}>`, `<${RP}>`]]),
+    research(['p', 't', 'label', 'code'], []),
+    research(['p', 'k', 'c'], []),
+  )
+  const opts = (collapsed: Set<string>) => ({
+    lang: 'en', expanded: new Set<string>(), showFields: false, focus: null,
+    states: { [RP]: 'awaiting' as const, [CX]: 'pendingWord' as const }, collapsed,
+  })
+  const node = (els: ReturnType<typeof schemaElements>, id: string) => els.find((e) => e.group === 'nodes' && e.data.id === id)
+
+  it('keeps the claim visible under its folded front, with no edge of its own', () => {
+    const els = schemaElements(s, opts(new Set([FP])))
+    expect(els.filter((e) => e.group === 'nodes').map((e) => e.data.id).sort()).toEqual([CX, FP])
+    expect(node(els, CX)!.data.attachedTo).toBe(FP)
+    expect(els.filter((e) => e.group === 'edges')).toHaveLength(0)
+  })
+
+  it('unsets attachedTo when the front is open', () => {
+    const els = schemaElements(s, opts(new Set()))
+    expect(node(els, CX)!.data.attachedTo).toBeUndefined()
+  })
+
+  it('marks the folded front awaiting and writes the count of its hidden awaiting results', () => {
+    const f = node(schemaElements(s, opts(new Set([FP]))), FP)!
+    expect(String(f.classes)).toContain('state-awaiting')
+    expect(String(f.data.label)).toMatch(/\b1\b/)
+    expect(f.data.awaiting).toBe(1)
+  })
+})
+
+describe('summaryLinks', () => {
+  it('draws one line per pair of folded fronts, with the number of links it stands for', () => {
+    const of: Record<string, string> = { a1: 'F-p', a2: 'F-p', a3: 'F-p', b1: 'F-q', b2: 'F-q' }
+    const rel = (from: string, to: string) => ({ from, to, label: 'cites', upward: false })
+    const links = summaryLinks([rel('a1', 'b1'), rel('b2', 'a2'), rel('a3', 'b1'), rel('a1', 'a2')], (v) => of[v] ?? v)
+    expect(links).toEqual([{ from: 'F-p', to: 'F-q', count: 3 }])
+  })
+})
