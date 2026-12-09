@@ -58,3 +58,13 @@ describe('firstView', () => {
     expect(canvas.h - bottom).toBeLessThan(60);
   });
 });
+
+describe('firstView insets', () => {
+  it('keeps content clear of overlays at the top and bottom of the canvas', () => {
+    const content = { x1: 0, y1: 0, x2: 1000, y2: 3000 }, keep = { x1: 0, y1: 2500, x2: 1000, y2: 3000 };
+    const v = firstView(content, keep, { w: 1000, h: 1000 }, { top: 40, bottom: 60 });
+    expect(keep.y2 * v.zoom + v.pan.y).toBeLessThanOrEqual(1000 - 60);
+    const fit = firstView({ x1: 0, y1: 0, x2: 500, y2: 500 }, keep, { w: 1000, h: 1000 }, { top: 40, bottom: 60, padding: 0 });
+    expect(fit.pan.y).toBeGreaterThanOrEqual(40);
+  });
+});
