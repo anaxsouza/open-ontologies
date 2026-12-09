@@ -94,3 +94,17 @@ describe('canvas width', () => {
     expect(() => snapToKindLayers(cy.elements(), 0)).toThrow(/width/);
   });
 });
+
+describe('layerLines spreads cards evenly', () => {
+  const sizes = (xs: { line: number }[]) => {
+    const n = new Map<number, number>();
+    for (const x of xs) n.set(x.line, (n.get(x.line) ?? 0) + 1);
+    return [...n.keys()].sort((a, b) => a - b).map((k) => n.get(k));
+  };
+  it('puts 13 cards in 4 lines as 4 + 3 + 3 + 3, not 4 + 4 + 4 + 1', () => {
+    expect(sizes(layerLines(Array(13).fill(200), 1000, 36))).toEqual([4, 3, 3, 3]);
+  });
+  it('puts 13 cards in 5 lines as 3 + 3 + 3 + 2 + 2', () => {
+    expect(sizes(layerLines(Array(13).fill(200), 800, 36))).toEqual([3, 3, 3, 2, 2]);
+  });
+});

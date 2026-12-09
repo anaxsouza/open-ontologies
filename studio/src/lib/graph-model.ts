@@ -215,7 +215,7 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
   // for overview first and detail on demand (Shneiderman; synthesis 2026-11-30). What it hides is
   // counted on its card, and the louder state among the hidden records moves onto it, so nothing
   // that needs the owner disappears from view.
-  // Since 2026-12-09 (2026-12-09): a claim is never hidden. Folding a front used to take
+  // Since 2026-12-09 a claim is never hidden. Folding a front used to take
   // its conclusions with it, so the first screen showed none of them; now a claim under a folded
   // front stays, marked `attachedTo` that front (the layout stacks it under the card, with no edge
   // of its own). The folded card also counts its hidden results in the awaiting set, the number the

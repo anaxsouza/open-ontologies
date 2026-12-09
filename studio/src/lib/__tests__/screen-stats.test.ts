@@ -26,3 +26,40 @@ describe('screenStats', () => {
     expect(s).toEqual({ zoom: 0.75, renderedFontPx: 9.5, inView: 2, total: 3 });
   });
 });
+
+// 2026-12-09: the readout is computed only while it is shown, at most once per animation frame.
+import { readoutScheduler } from '../screen-stats';
+
+describe('readoutScheduler', () => {
+  const setup = () => {
+    const frames: (() => void)[] = [];
+    const seen: unknown[] = [];
+    const cy = stubCy([{ box: { x1: 0, y1: 0, x2: 10, y2: 10 }, font: '12px' }]);
+    const s = readoutScheduler(cy, (x) => seen.push(x), (cb) => { frames.push(cb); return frames.length; });
+    return { frames, seen, s };
+  };
+  it('computes nothing while the readout is hidden', () => {
+    const { frames, seen, s } = setup();
+    s.request(); s.request();
+    expect(frames).toHaveLength(0);
+    expect(seen).toHaveLength(0);
+  });
+  it('computes once per frame however many viewport events arrive', () => {
+    const { frames, seen, s } = setup();
+    s.setEnabled(true);
+    s.request(); s.request(); s.request();
+    expect(frames).toHaveLength(1);
+    frames.shift()!();
+    expect(seen).toHaveLength(1);
+    s.request();
+    expect(frames).toHaveLength(1);
+  });
+  it('drops a pending frame once the readout is hidden again', () => {
+    const { frames, seen, s } = setup();
+    s.setEnabled(true);
+    s.request();
+    s.setEnabled(false);
+    frames.forEach((f) => f());
+    expect(seen).toHaveLength(0);
+  });
+});

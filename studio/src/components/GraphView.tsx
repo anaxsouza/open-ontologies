@@ -3,7 +3,7 @@ import cytoscape, { type Core, type ElementDefinition, type NodeSingular, type S
 import dagre from 'cytoscape-dagre';
 import * as mcp from '../lib/mcp-client';
 import { AWAITING_QUERY, awaitingSet, buildRelations, buildStates, initialCollapsed, KIND_RANK, kindOf, RELATIONS_QUERY, STATE_COLOR, STATE_LABEL, STATES_QUERY, type ResearchRelation, type ResearchState } from '../lib/research-view';
-import { screenStats, type ScreenStats } from '../lib/screen-stats';
+import { readoutScheduler, screenStats, type ScreenStats } from '../lib/screen-stats';
 import { onGraphChanged } from '../lib/graph-refresh';
 import { parseRows } from '../lib/sparql-rows';
 import {
@@ -65,7 +65,7 @@ function decorator(color: string, filled: boolean, shape: 'diamond' | 'ring' = '
   } as StylesheetStyle['style'];
 }
 
-const STYLE: StylesheetStyle[] = [
+export const STYLE: StylesheetStyle[] = [
   { selector: 'node', style: {
     label: 'data(label)', 'font-family': FONT, 'font-size': 12, color: '#cdd6f4',
     'text-wrap': 'wrap', 'text-max-width': '220px', 'text-valign': 'center', 'text-halign': 'center',
@@ -123,6 +123,8 @@ const STYLE: StylesheetStyle[] = [
   { selector: 'edge.cross.hl', style: { opacity: 1, width: 1.6, label: 'data(label)' } },
   // One line per pair of folded fronts (2026-12-09, graph-model.ts summaryLinks); its count on tap.
   { selector: 'edge.summary', style: { 'target-arrow-shape': 'none', 'source-arrow-shape': 'none', 'line-style': 'solid', opacity: 0.35 } as StylesheetStyle['style'] },
+  // After edge.summary, since the later rule wins: a tapped summary line shows fully, with its count.
+  { selector: 'edge.summary.hl', style: { opacity: 1 } },
   { selector: 'edge:loop', style: { 'loop-direction': '90deg', 'loop-sweep': '-60deg', 'control-point-step-size': 56, 'text-rotation': 'none' } },
   { selector: '.faded', style: { opacity: 0.18 } },
 ];
@@ -155,6 +157,9 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(false);
   const [stats, setStats] = useState<ScreenStats | null>(null);
+  const readoutRef = useRef<ReturnType<typeof readoutScheduler> | null>(null);
+  const detailRef = useRef(detail);
+  useEffect(() => { detailRef.current = detail; readoutRef.current?.setEnabled(detail); }, [detail]);
   const [layoutError, setLayoutError] = useState<string | null>(null);
   // The first fold happens once per mounting of the view (2026-12-09); a reload after the
   // user unfolded something must not fold it again behind their back.
@@ -321,11 +326,14 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       if (d.kind === 'group') handlers.current.setInst((prev) => explodeGroup(prev, d.id, infoRef.current));
     });
     (window as unknown as { __oo_cy?: Core }).__oo_cy = cy;
-    // The readout (2026-12-09) follows the renderer: every pan, zoom and resize.
-    const readStats = () => setStats(screenStats(cy));
-    cy.on('viewport resize', readStats);
+    // The readout (2026-12-09) follows the renderer on every pan, zoom and resize, but is computed
+    // only while it is shown and at most once per frame (screen-stats.ts readoutScheduler).
+    const readout = readoutScheduler(cy, setStats);
+    readoutRef.current = readout;
+    readout.setEnabled(detailRef.current);
+    cy.on('viewport resize', readout.request);
     (window as unknown as { __oo_stats?: () => ScreenStats }).__oo_stats = () => screenStats(cy);
-    return () => { cy.destroy(); cyRef.current = null; };
+    return () => { readout.setEnabled(false); cy.destroy(); cyRef.current = null; readoutRef.current = null; };
   }, []);
 
   const lastMode = useRef(mode);
@@ -366,7 +374,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       const v = firstView(bb, keep, { w: cy.width(), h: cy.height() }, { top: 36, bottom: 56, padding: 12 });
       cy.viewport({ zoom: v.zoom, pan: v.pan });
     } else if (grew) cy.fit(undefined, 52);
-    setStats(screenStats(cy));
+    readoutRef.current?.request();
   }, [elements, mode, inst.root]);
 
   // A side panel opening or closing changes the canvas without a window resize, which is the only
@@ -388,7 +396,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       last = el.clientWidth;
       if (lastMode.current !== 'schema') return;
       try {
-        if (rewrapOnResize(cy, el.clientWidth, el.clientHeight)) setStats(screenStats(cy));
+        if (rewrapOnResize(cy, el.clientWidth, el.clientHeight)) readoutRef.current?.request();
         setLayoutError(null);
       } catch (e) {
         setLayoutError(e instanceof Error ? e.message : String(e));

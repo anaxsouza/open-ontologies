@@ -15,6 +15,27 @@ import type { Core, NodeSingular } from 'cytoscape';
 
 export interface ScreenStats { zoom: number; renderedFontPx: number; inView: number; total: number }
 
+/**
+ * When the readout is computed (2026-12-09). Walking every visible card on every pan and zoom event,
+ * for any ontology and while the readout was hidden, cost a React render per viewport event. Now
+ * nothing is computed while the readout is hidden, and while it is shown at most once per animation
+ * frame however many events arrive. `raf` is injectable for tests.
+ */
+export function readoutScheduler(cy: Core, onStats: (s: ScreenStats) => void,
+                                 raf: (cb: () => void) => number = (cb) => requestAnimationFrame(cb)) {
+  let enabled = false, pending = false;
+  const run = () => { pending = false; if (enabled) onStats(screenStats(cy)); };
+  const request = () => {
+    if (!enabled || pending) return;
+    pending = true;
+    raf(run);
+  };
+  return {
+    request,
+    setEnabled(on: boolean) { enabled = on; if (on) request(); },
+  };
+}
+
 export function screenStats(cy: Core): ScreenStats {
   const w = cy.width(), h = cy.height();
   const nodes = cy.nodes().filter(':visible').toArray() as NodeSingular[];

@@ -54,11 +54,11 @@ describe('research panels', () => {
   it('shows the method\'s plain sentence for a rule, never a rule code', () => {
     expect(RULES_QUERY).toContain('rl:plainMessage');
     const rules = buildRules([
-      { rule: 'X1', severity: 'Warning', message: 'X1: front F-p links to no other front', plain: 'Esta frente não se liga a nenhuma outra.', id: 'F-p' },
-      { rule: 'I1', severity: 'Info', message: 'I1: result R-2 awaits a verdict', plain: 'Este resultado ainda espera o seu veredito.', id: 'R-2' },
+      { rule: 'X1', severity: 'Warning', message: 'X1: front F-p links to no other front', plain: 'A plain sentence about a lone front.', id: 'F-p' },
+      { rule: 'I1', severity: 'Info', message: 'I1: result R-2 awaits a verdict', plain: 'A plain sentence about a waiting result.', id: 'R-2' },
     ]);
     for (const r of rules) expect(ruleText(r)).not.toMatch(/\b[A-Z]{1,2}\d[a-z]?\b/);
-    expect(ruleText(rules[0])).toBe('Esta frente não se liga a nenhuma outra.');
+    expect(ruleText(rules[0])).toBe('A plain sentence about a lone front.');
   });
   it('keeps the English message, without its code, when a failure has no plain sentence', () => {
     const [r] = buildRules([{ rule: 'X1', severity: 'Warning', message: 'X1: front links to no other front' }]);
@@ -66,7 +66,7 @@ describe('research panels', () => {
   });
   it('tells two findings with the same sentence apart by their record\'s name, never its id', () => {
     expect(RULES_QUERY).toContain('?label');
-    const plain = 'Este resultado ainda espera o seu veredito.';
+    const plain = 'A plain sentence about a waiting result.';
     const rows = buildRules([
       { rule: 'I1', severity: 'Info', message: 'I1: x', plain, id: 'R-2', label: 'Result R-2: the first measurement [role] (aliases: a)' },
       { rule: 'I1', severity: 'Info', message: 'I1: y', plain, id: 'R-3', label: 'Result R-3: the second measurement' },

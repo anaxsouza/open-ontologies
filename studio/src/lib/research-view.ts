@@ -250,9 +250,10 @@ export function isCrossLink(a: string, b: string, parentsOf: (x: string) => stri
 // ------------------------------------------------------------- first fold (2026-12-09)
 
 /**
- * What the Graph view folds when a research graph is first drawn: every front. About two dozen cards (project, question, sides, folded fronts and the conclusions under
- * them) is a first screen the user can read; the whole tree is not. Applied once per load of the
- * view, never after the user has folded or unfolded anything (a later change makes that survive a reload).
+ * What the Graph view folds when a research graph is first drawn: every front. About two dozen
+ * cards (project, question, sides, folded fronts and the conclusions under them) is a first screen
+ * the user can read; the whole tree is not. Applied once per mount of the view, never after the
+ * user has folded or unfolded anything (a later change makes that survive a reload).
  */
 export function initialCollapsed(views: Iterable<string>): Set<string> {
   return new Set([...views].filter((v) => kindOf(v) === 'front'));

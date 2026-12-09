@@ -70,33 +70,38 @@ export function packedDagre(cy: Core, aspect: number, canvasWidth: number, zoom 
 
 /**
  * Split a row of cards into balanced lines no wider than `maxWidth`. The number of lines is the
- * fewest for which every line fits; the cards are then spread `ceil(n / lines)` per line, in order,
- * so 11 cards that fit 10 to a line make 6 + 5, never 10 + 1. `x` is each card's centre, with every
- * line centred on 0. A card wider than `maxWidth` gets a line of its own (it cannot be made to fit).
+ * fewest for which every line fits; the cards are then spread evenly, in order, line sizes differing
+ * by at most one and the longer lines first: 11 cards that fit 10 to a line make 6 + 5, never
+ * 10 + 1, and 13 cards in 4 lines make 4 + 3 + 3 + 3. Changed 2026-12-09: `ceil(n / lines)` per line
+ * made 4 + 4 + 4 + 1, a lone card on the last line. `x` is each card's centre, with every line
+ * centred on 0. A card wider than `maxWidth` gets a line of its own (it cannot be made to fit).
  */
 export function layerLines(widths: number[], maxWidth: number, gap: number): { line: number; x: number }[] {
   const n = widths.length;
   if (n === 0) return [];
-  const fits = (per: number) => {
-    for (let i = 0; i < n; i += per) {
-      const chunk = widths.slice(i, i + per);
-      if (chunk.length > 1 && chunk.reduce((s, w) => s + w, 0) + gap * (chunk.length - 1) > maxWidth) return false;
+  const chunks = (lines: number) => {
+    const out: number[][] = [];
+    const base = Math.floor(n / lines), extra = n % lines;
+    let i = 0;
+    for (let k = 0; k < lines; k += 1) {
+      const size = base + (k < extra ? 1 : 0);
+      out.push(widths.slice(i, i + size));
+      i += size;
     }
-    return true;
+    return out;
   };
+  const fits = (cs: number[][]) => cs.every((c) => c.length < 2 || c.reduce((s, w) => s + w, 0) + gap * (c.length - 1) <= maxWidth);
   let lines = 1;
-  while (lines < n && !fits(Math.ceil(n / lines))) lines += 1;
-  const per = Math.ceil(n / lines);
+  while (lines < n && !fits(chunks(lines))) lines += 1;
   const out: { line: number; x: number }[] = [];
-  for (let i = 0; i < n; i += per) {
-    const chunk = widths.slice(i, i + per);
+  chunks(lines).forEach((chunk, line) => {
     const total = chunk.reduce((s, w) => s + w, 0) + gap * (chunk.length - 1);
     let left = -total / 2;
     for (const w of chunk) {
-      out.push({ line: i / per, x: left + w / 2 });
+      out.push({ line, x: left + w / 2 });
       left += w + gap;
     }
-  }
+  });
   return out;
 }
 
