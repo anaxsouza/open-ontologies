@@ -1,6 +1,6 @@
 // The research sidebar (2026-11-30): its builders turn the engine's rows into what the panels show.
 import { describe, expect, it } from 'vitest';
-import { buildAwaiting, buildClaims, buildDecisions, buildRules, cleanLabel, ruleText, RULES_QUERY } from '../research-panels';
+import { buildAwaiting, buildClaims, buildDecisions, buildRules, cleanLabel, ruleRecord, ruleText, RULES_QUERY } from '../research-panels';
 import { awaitingSet, buildRelations } from '../research-view';
 
 const RL = 'https://research.invalid/ontology#';
@@ -63,5 +63,21 @@ describe('research panels', () => {
   it('keeps the English message, without its code, when a failure has no plain sentence', () => {
     const [r] = buildRules([{ rule: 'X1', severity: 'Warning', message: 'X1: front links to no other front' }]);
     expect(ruleText(r)).toBe('front links to no other front');
+  });
+  it('tells two findings with the same sentence apart by their record\'s name, never its id', () => {
+    expect(RULES_QUERY).toContain('?label');
+    const plain = 'Este resultado ainda espera o seu veredito.';
+    const rows = buildRules([
+      { rule: 'I1', severity: 'Info', message: 'I1: x', plain, id: 'R-2', label: 'Result R-2: the first measurement [role] (aliases: a)' },
+      { rule: 'I1', severity: 'Info', message: 'I1: y', plain, id: 'R-3', label: 'Result R-3: the second measurement' },
+    ]);
+    const shown = rows.map((r) => `${ruleText(r)} ${ruleRecord(r)}`);
+    expect(shown[0]).not.toBe(shown[1]);
+    expect(rows.map((r) => ruleRecord(r))).toEqual(['the first measurement', 'the second measurement']);
+    for (const t of shown) expect(t).not.toMatch(/R-[23]/);
+  });
+  it('cuts a long record name like a card', () => {
+    const [r] = buildRules([{ rule: 'X1', severity: 'Warning', message: 'm', plain: 'p', id: 'F-p', label: `Front F-p: ${'a'.repeat(60)}` }]);
+    expect(ruleRecord(r)).toHaveLength(40);
   });
 });

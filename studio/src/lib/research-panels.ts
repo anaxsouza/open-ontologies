@@ -32,10 +32,12 @@ const PREFIX = `PREFIX rl: <${RL}>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-
 
 export const IS_RESEARCH_QUERY = `${PREFIX}ASK { ?v rdfs:seeAlso ?r . FILTER(CONTAINS(STR(?v), "/view/")) }`;
 
-export const RULES_QUERY = `${PREFIX}SELECT ?rule ?severity ?message ?plain ?id WHERE {
+// ?label (fix round 1, 2026-12-09): with ids behind the detail toggle, findings of one rule read
+// identically (the same plain sentence for every waiting result); the record's name tells them apart.
+export const RULES_QUERY = `${PREFIX}SELECT ?rule ?severity ?message ?plain ?id ?label WHERE {
   ?f a rl:RuleFailure ; rl:rule ?rule ; rl:severity ?severity ; rl:message ?message .
   OPTIONAL { ?f rl:plainMessage ?plain }
-  OPTIONAL { ?f rl:failureOn ?n . ?n rl:id ?id }
+  OPTIONAL { ?f rl:failureOn ?n . ?n rl:id ?id . OPTIONAL { ?n rdfs:label ?label } }
 }`;
 
 export const UNCHECKED_QUERY = `${PREFIX}SELECT ?rule WHERE { ?u a rl:RuleWithoutCases ; rl:rule ?rule }`;
@@ -66,7 +68,7 @@ export const DECISIONS_QUERY = `${PREFIX}SELECT ?id ?effect ?words ?on ?session 
   OPTIONAL { ?w rl:words ?words } OPTIONAL { ?w rl:onDate ?on } OPTIONAL { ?w rl:session ?session }
 }`;
 
-export interface RuleFailureRow { rule: string; severity: string; message: string; plain?: string; id?: string }
+export interface RuleFailureRow { rule: string; severity: string; message: string; plain?: string; id?: string; label?: string }
 export interface AwaitingRow { kind: 'result' | 'claim'; id: string; label: string }
 export interface ClaimUse { result: string; use: 'confirmatory' | 'reanalysis' | 'exploratory' }
 export interface ClaimRow {
@@ -91,7 +93,7 @@ export function buildRules(rows: Plain[]): RuleFailureRow[] {
     const key = `${r.rule}|${r.id}|${r.message}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ rule: r.rule, severity: r.severity, message: r.message, plain: r.plain, id: r.id });
+    out.push({ rule: r.rule, severity: r.severity, message: r.message, plain: r.plain, id: r.id, label: r.label });
   }
   return out.sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3)
     || a.rule.localeCompare(b.rule) || (a.id ?? '').localeCompare(b.id ?? ''));
@@ -100,6 +102,17 @@ export function buildRules(rows: Plain[]): RuleFailureRow[] {
 /** What a Rules row says: the method's plain sentence, else the English message without its code. */
 export function ruleText(r: RuleFailureRow): string {
   return r.plain ?? r.message.replace(/^\w+: /, '');
+}
+
+/**
+ * The name of the record a finding is about, without kind, id, role or aliases, cut to `max` like a
+ * card (research-view.ts cardText). Empty when the finding names no record or the record has no
+ * label: the row then shows only the sentence, and its id stays behind the detail toggle.
+ */
+export function ruleRecord(r: RuleFailureRow, max = 40): string {
+  if (!r.label) return '';
+  const name = cleanLabel(r.label).replace(/\s*\[[^\]]*\]\s*$/, '').trim();
+  return name.length > max ? `${name.slice(0, max - 1).trimEnd()}…` : name;
 }
 
 /**
