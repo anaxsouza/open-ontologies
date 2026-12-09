@@ -168,8 +168,8 @@ describe('research cross links', () => {
   });
 });
 
-// Studio plan v3, Step 1 (2026-12-09): a folded front keeps its conclusions in view and says how
-// many of its results wait for the owner; links between folded fronts become one line per pair.
+// 2026-12-09: a folded front keeps its conclusions in view and says how
+// many of its results wait for the user; links between folded fronts become one line per pair.
 // Invented records (the fork is public).
 describe('folded fronts keep their conclusions', () => {
   const V = 'https://research.invalid/p/x/view'
@@ -220,8 +220,8 @@ describe('summaryLinks', () => {
   })
 })
 
-// Fix round 1 (2026-12-09): decision 3 (c) end to end, from the owner's words to the card's class.
-describe('a verdict or claim without his word', () => {
+// Since 2026-12-09: the pending-word decision end to end, from the user's words to the card's class.
+describe('a verdict or claim without the user\'s word', () => {
   const V = 'https://research.invalid/p/x/view'
   const RQ = `${V}/result/R-q`, VD = `${V}/verdict/V-q`, CY = `${V}/claim/C-y`
   const research = (vars: string[], data: string[][]) => parseRows(JSON.stringify({

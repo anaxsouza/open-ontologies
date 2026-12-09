@@ -5,7 +5,7 @@
  * learned to keep each record kind on its own layer (research-view.ts KIND_RANK): the owner's
  * screenshot of the interconnected research graph showed dagre, fed every edge, pulling claims mid-canvas.
  *
- * 2026-12-09 (Studio plan v3, Step 1): a band wider than the canvas used to run off its sides (a dozen
+ * 2026-12-09: a band wider than the canvas used to run off its sides (a dozen
  * folded fronts in one row), and every kind kept its rank's height even when nothing of that kind
  * was visible, so the conclusions fell below the first screen. Now a band wraps into balanced lines
  * sized from the canvas (layerLines), bands with nothing visible take no space (bandOffsets), a card
@@ -13,7 +13,7 @@
  * the first view follows explicit zoom rules (firstView). `layerLines`, `bandOffsets` and
  * `firstView` know nothing about research records; they are meant for an upstream PR.
  * Rejected: letting cytoscape's fit pick the zoom (it shrinks the text to unreadable on a wide
- * band) and a scrolling band (cards out of sight are cards he does not see).
+ * band) and a scrolling band (cards out of sight are cards the user does not see).
  */
 import type { Collection, Core, NodeSingular } from 'cytoscape';
 import type cytoscape from 'cytoscape';
@@ -151,7 +151,7 @@ export function firstView(contentBox: Box, keepBox: Box, canvas: Size,
 export function snapToKindLayers(c: Collection, canvasWidth: number, zoom = READABLE_ZOOM) {
   const nodes = c.nodes().filter((n: NodeSingular) => KIND_RANK[kindOf(n.id()) ?? ''] !== undefined);
   if (nodes.empty()) return;
-  // No fallback width (fix round 1): bands wrapped to a guessed width would be cut or lone-carded.
+  // No fallback width (2026-12-09): bands wrapped to a guessed width would be cut or lone-carded.
   if (!(canvasWidth > 0)) throw new Error(`cannot wrap research bands: the canvas has no width (${canvasWidth})`);
   const top = c.boundingBox({}).y1;
   const ids = new Set(nodes.map((n: NodeSingular) => n.id()));
@@ -209,12 +209,12 @@ export function bandBox(cy: Core, rank: number): Box | undefined {
 
 /**
  * Re-wrap a research graph's bands after the canvas changed width (a side panel toggled), and say
- * whether it did. Fix round 1 (2026-12-09): limited to research graphs; any other graph is left
+ * whether it did. Since 2026-12-09: limited to research graphs; any other graph is left
  * exactly as it is, positions, zoom and pan, so cards its user dragged stay put.
  * On a research graph the zoom is kept and the pan corrected twice: the bands are centred on the
  * new width (panels open on the right, so an unchanged pan left the right half cut), and when
  * re-wrapping pushes the fronts band and its conclusions under the legend (`legendInset` px at the
- * bottom) the view moves up just enough to bring them back. Step 2's fold store owns the pan; this
+ * bottom) the view moves up just enough to bring them back. A planned fold store owns the pan; this
  * correction is to be rebuilt on it.
  */
 export function rewrapOnResize(cy: Core, width: number, height: number, legendInset = 68): boolean {

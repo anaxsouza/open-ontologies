@@ -264,7 +264,7 @@ describe('LiveSource', () => {
   })
 })
 
-// Studio plan v3, Step 1 (2026-12-09): the 3D view is the second caller of buildStates and marks
+// 2026-12-09: the 3D view is the second caller of buildStates and marks
 // exactly the one awaiting set (queries/awaiting.rq), like the Graph view; invented records.
 describe('LiveSource on a research graph', () => {
   it('marks awaiting only the results of the awaiting query, and a claim without a word as pending', async () => {

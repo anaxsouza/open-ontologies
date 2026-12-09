@@ -12,8 +12,8 @@ import { AWAITING_QUERY, awaitingSet } from '../lib/research-view';
  * The sidebar on a research graph (2026-11-30, owner's option a): rules, what awaits him, claims
  * with how their evidence is counted, and his decisions. Data and reasons: lib/research-panels.ts.
  * Reloads whenever the graph changes (the live research loop replaces the store), like the views.
- * Since 2026-12-09 (Studio plan v3, Step 1) rule codes and record ids sit behind a "detail" toggle:
- * the rows say what the method says to the owner, not its bookkeeping.
+ * Since 2026-12-09 (2026-12-09) rule codes and record ids sit behind a "detail" toggle:
+ * the rows say what the method says to the user, not its bookkeeping.
  */
 type Tab = 'rules' | 'awaiting' | 'claims';
 

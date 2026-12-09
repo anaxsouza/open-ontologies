@@ -1,8 +1,7 @@
 /**
- * What the Graph view looks like on screen, read from cytoscape's rendered values (Studio plan v3,
- * Step 1, 2026-12-09).
+ * What the Graph view looks like on screen, read from cytoscape's rendered values (2026-12-09).
  *
- * Why this file exists: the step's pass criteria are about what the owner sees (text size, cards
+ * Why this file exists: the step's pass criteria are about what the user sees (text size, cards
  * cut by the canvas edge), and those depend on the zoom, the canvas size and the renderer; a number
  * computed from this code's own constants would only repeat its assumptions. So the readout asks
  * the renderer: `renderedStyle('font-size')` (the font after zoom) and `renderedBoundingBox()` (the

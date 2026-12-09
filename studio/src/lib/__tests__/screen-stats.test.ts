@@ -1,4 +1,4 @@
-// screenStats (Studio plan v3, Step 1, 2026-12-09) reads the renderer's own values; a stub cy here.
+// screenStats (2026-12-09) reads the renderer's own values; a stub cy here.
 import { describe, expect, it } from 'vitest';
 import type { Core } from 'cytoscape';
 import { screenStats } from '../screen-stats';
