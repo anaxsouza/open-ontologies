@@ -212,10 +212,10 @@ export function cardText(label: string, max = 40): string {
  * The layer of each record kind, top to bottom, and which of a record's parents carries the tree.
  *
  * Since 2026-11-30 a research graph is no longer a tree: research-methods' interconnection change
- * (owner: "precisamos de interconexão entre tudo") lets an experiment build on another front's
+ * (a user's request that every part of a project connect) lets an experiment build on another front's
  * result, a claim rest on results of several fronts, contradict, answer the question and name a
  * rival. Laid out over every edge, dagre pulled records out of their layer and crossed the canvas
- * (owner, screenshot 2026-11-30: "tá meio bagunçada"). The gold standard (knowledge synthesis
+ * (a user's screenshot, 2026-11-30, read as disordered). The gold standard (knowledge synthesis
  * 2026-11-30-gold-standard-research-structure-visualization: a 2D layered tree, depth = kind) gives
  * the fix: each kind keeps its own layer, ONE parent per record carries the tree that is laid out,
  * and every other link is a cross link, drawn quieter and ignored by the layout. Folding follows the
