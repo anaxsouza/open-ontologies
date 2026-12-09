@@ -8,9 +8,16 @@
  * instead. Everything here is read from triples research-methods' research_graph.py already
  * writes, so the sidebar adds no engine tool and invents nothing:
  * - Rules: each rl:RuleFailure (rule, severity, message, the record it is about) and the rules with
- *   nothing to check, which are never shown as passed.
+ *   nothing to check, which are never shown as passed. Since 2026-12-09 a row shows the method's
+ *   own sentence for the owner (rl:plainMessage), with no rule code: codes and record ids are the
+ *   method's bookkeeping and stay behind the detail toggle. A failure without that sentence shows
+ *   its English message, visibly, rather than nothing.
  * - Awaiting: results no verdict judges yet (exploratory ones excluded: they never get a verdict,
- *   research-methods issue #4) and claims without the owner's acceptance.
+ *   research-methods issue #4) and claims without the owner's acceptance. Since 2026-12-09 (Studio
+ *   plan v3, Step 1) the result half is the one awaiting set (queries/awaiting.rq, read through
+ *   research-view.ts awaitingSet), the same the canvas marks and the session opening counts; this
+ *   file's own result query is gone so the two can never disagree. The claim half stays (owner's
+ *   decision 3, option c).
  * - Claims: each claim's support with the label of each use, independent sources against results,
  *   what contradicts it and its rival.
  * - Decisions: the owner's words (opening, signature, acceptance, rejection), newest first, in the
@@ -25,20 +32,21 @@ const PREFIX = `PREFIX rl: <${RL}>\nPREFIX rdfs: <http://www.w3.org/2000/01/rdf-
 
 export const IS_RESEARCH_QUERY = `${PREFIX}ASK { ?v rdfs:seeAlso ?r . FILTER(CONTAINS(STR(?v), "/view/")) }`;
 
-export const RULES_QUERY = `${PREFIX}SELECT ?rule ?severity ?message ?id WHERE {
+export const RULES_QUERY = `${PREFIX}SELECT ?rule ?severity ?message ?plain ?id WHERE {
   ?f a rl:RuleFailure ; rl:rule ?rule ; rl:severity ?severity ; rl:message ?message .
+  OPTIONAL { ?f rl:plainMessage ?plain }
   OPTIONAL { ?f rl:failureOn ?n . ?n rl:id ?id }
 }`;
 
 export const UNCHECKED_QUERY = `${PREFIX}SELECT ?rule WHERE { ?u a rl:RuleWithoutCases ; rl:rule ?rule }`;
 
-export const AWAITING_QUERY = `${PREFIX}SELECT ?kind ?id ?label WHERE {
-  { ?r a rl:Result ; rl:id ?id ; rdfs:label ?label . BIND("result" AS ?kind)
-    FILTER NOT EXISTS { ?v rl:judges ?r }
-    FILTER NOT EXISTS { ?r rl:resultOf ?e . ?e a rl:ExploratoryExperiment } }
-  UNION
-  { ?c a rl:Claim ; rl:id ?id ; rdfs:label ?label . BIND("claim" AS ?kind)
-    FILTER NOT EXISTS { ?c rl:acceptedBy ?w } }
+/** Labels of results by id, for the Awaiting tab's result half (the set itself is awaiting.rq's). */
+export const RESULT_LABELS_QUERY = `${PREFIX}SELECT ?id ?label WHERE { ?r a rl:Result ; rl:id ?id ; rdfs:label ?label }`;
+
+/** The Awaiting tab's claim half: claims without the owner's acceptance (decision 3, option c). */
+export const AWAITING_CLAIMS_QUERY = `${PREFIX}SELECT ?id ?label WHERE {
+  ?c a rl:Claim ; rl:id ?id ; rdfs:label ?label .
+  FILTER NOT EXISTS { ?c rl:acceptedBy ?w }
 }`;
 
 export const CLAIMS_QUERY = `${PREFIX}SELECT ?id ?label ?accepted ?n ?k ?use ?res ?against ?rival WHERE {
@@ -58,7 +66,7 @@ export const DECISIONS_QUERY = `${PREFIX}SELECT ?id ?effect ?words ?on ?session 
   OPTIONAL { ?w rl:words ?words } OPTIONAL { ?w rl:onDate ?on } OPTIONAL { ?w rl:session ?session }
 }`;
 
-export interface RuleFailureRow { rule: string; severity: string; message: string; id?: string }
+export interface RuleFailureRow { rule: string; severity: string; message: string; plain?: string; id?: string }
 export interface AwaitingRow { kind: 'result' | 'claim'; id: string; label: string }
 export interface ClaimUse { result: string; use: 'confirmatory' | 'reanalysis' | 'exploratory' }
 export interface ClaimRow {
@@ -83,16 +91,27 @@ export function buildRules(rows: Plain[]): RuleFailureRow[] {
     const key = `${r.rule}|${r.id}|${r.message}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    out.push({ rule: r.rule, severity: r.severity, message: r.message, id: r.id });
+    out.push({ rule: r.rule, severity: r.severity, message: r.message, plain: r.plain, id: r.id });
   }
   return out.sort((a, b) => (order[a.severity] ?? 3) - (order[b.severity] ?? 3)
     || a.rule.localeCompare(b.rule) || (a.id ?? '').localeCompare(b.id ?? ''));
 }
 
-export function buildAwaiting(rows: Plain[]): AwaitingRow[] {
-  return rows
-    .map((r) => ({ kind: r.kind as AwaitingRow['kind'], id: r.id, label: r.label }))
-    .sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id));
+/** What a Rules row says: the method's plain sentence, else the English message without its code. */
+export function ruleText(r: RuleFailureRow): string {
+  return r.plain ?? r.message.replace(/^\w+: /, '');
+}
+
+/**
+ * The Awaiting tab's rows: results from `resultIds` (awaitingSet().ids), named from `labelRows`
+ * ({id, label}); claims from AWAITING_CLAIMS_QUERY's rows. A waiting result with no label is still
+ * listed, under its id, rather than dropped.
+ */
+export function buildAwaiting(resultIds: Set<string>, labelRows: Plain[], claimRows: Plain[]): AwaitingRow[] {
+  const labels = new Map(labelRows.map((r) => [r.id, r.label]));
+  const results = [...resultIds].map((id) => ({ kind: 'result' as const, id, label: labels.get(id) ?? id }));
+  const claims = claimRows.map((r) => ({ kind: 'claim' as const, id: r.id, label: r.label }));
+  return [...results, ...claims].sort((a, b) => a.kind.localeCompare(b.kind) || a.id.localeCompare(b.id));
 }
 
 /** One row per claim, its uses grouped; the query returns one row per combination. */

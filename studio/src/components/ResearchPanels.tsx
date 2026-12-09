@@ -2,15 +2,18 @@ import { useCallback, useEffect, useState } from 'react';
 import * as mcp from '../lib/mcp-client';
 import { onGraphChanged } from '../lib/graph-refresh';
 import {
-  AWAITING_QUERY, buildAwaiting, buildClaims, buildDecisions, buildRules, cleanLabel, CLAIMS_QUERY,
-  DECISIONS_QUERY, plainRows, RULES_QUERY, UNCHECKED_QUERY,
+  AWAITING_CLAIMS_QUERY, buildAwaiting, buildClaims, buildDecisions, buildRules, cleanLabel, CLAIMS_QUERY,
+  DECISIONS_QUERY, plainRows, RESULT_LABELS_QUERY, ruleText, RULES_QUERY, UNCHECKED_QUERY,
   type AwaitingRow, type ClaimRow, type DecisionRow, type RuleFailureRow,
 } from '../lib/research-panels';
+import { AWAITING_QUERY, awaitingSet } from '../lib/research-view';
 
 /**
  * The sidebar on a research graph (2026-11-30, owner's option a): rules, what awaits him, claims
  * with how their evidence is counted, and his decisions. Data and reasons: lib/research-panels.ts.
  * Reloads whenever the graph changes (the live research loop replaces the store), like the views.
+ * Since 2026-12-09 (Studio plan v3, Step 1) rule codes and record ids sit behind a "detail" toggle:
+ * the rows say what the method says to the owner, not its bookkeeping.
  */
 type Tab = 'rules' | 'awaiting' | 'claims';
 
@@ -25,15 +28,18 @@ export function ResearchPanels() {
   const [claims, setClaims] = useState<ClaimRow[]>([]);
   const [decisions, setDecisions] = useState<DecisionRow[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [detail, setDetail] = useState(false);
 
   const load = useCallback(async () => {
     try {
-      const [r, u, a, c, d] = await Promise.all(
-        [RULES_QUERY, UNCHECKED_QUERY, AWAITING_QUERY, CLAIMS_QUERY, DECISIONS_QUERY].map((q) => mcp.sparqlQuery(q)),
+      const [r, u, a, al, ac, c, d] = await Promise.all(
+        [RULES_QUERY, UNCHECKED_QUERY, AWAITING_QUERY, RESULT_LABELS_QUERY, AWAITING_CLAIMS_QUERY, CLAIMS_QUERY, DECISIONS_QUERY]
+          .map((q) => mcp.sparqlQuery(q)),
       );
       setRules(buildRules(plainRows(r)));
       setUnchecked(plainRows(u).map((x) => x.rule).sort());
-      setAwaiting(buildAwaiting(plainRows(a)));
+      // The result half is the one awaiting set the canvas marks (queries/awaiting.rq).
+      setAwaiting(buildAwaiting(awaitingSet(plainRows(a)).ids, plainRows(al), plainRows(ac)));
       setClaims(buildClaims(plainRows(c)));
       setDecisions(buildDecisions(plainRows(d)));
       setError(null);
@@ -60,6 +66,8 @@ export function ResearchPanels() {
             {t} <span style={muted}>{count[t]}</span>
           </button>
         ))}
+        <button onClick={() => setDetail((v) => !v)} className="px-2 py-2" title="Show the rule codes and record ids behind each row"
+          style={{ color: detail ? 'var(--accent)' : 'var(--text-secondary)' }}>detail</button>
       </div>
       {error && <div className="text-xs p-2" style={{ color: 'var(--error)', background: 'var(--bg-panel)' }}>{error}</div>}
 
@@ -70,14 +78,18 @@ export function ResearchPanels() {
             {rules.map((r, i) => (
               <li key={i} className="p-3" style={{ borderColor: 'var(--border)' }}>
                 <div className="flex gap-2 items-baseline">
-                  <span className="font-mono font-semibold" style={{ color: SEVERITY_COLOR[r.severity] ?? '#94a3b8' }}>{r.rule}</span>
-                  <span className="font-mono break-all" style={{ color: 'var(--text-primary)' }}>{r.id ?? ''}</span>
+                  <span style={{ width: 8, height: 8, borderRadius: 4, background: SEVERITY_COLOR[r.severity] ?? '#94a3b8', display: 'inline-block', flexShrink: 0 }} />
+                  <span style={{ color: 'var(--text-primary)' }}>{ruleText(r)}</span>
                 </div>
-                <div className="mt-0.5" style={muted}>{r.message.replace(/^\w+: /, '')}</div>
+                {detail && (
+                  <div className="mt-0.5 font-mono break-all" style={muted}>{r.rule} · {r.id ?? ''} · {r.message}</div>
+                )}
               </li>
             ))}
             {unchecked.length > 0 && (
-              <li className="p-3" style={muted}>Nothing to check in this graph (not passed): {unchecked.join(', ')}</li>
+              <li className="p-3" style={muted}>
+                {unchecked.length} rule{unchecked.length === 1 ? '' : 's'} with nothing to check in this graph (not passed){detail ? `: ${unchecked.join(', ')}` : ''}
+              </li>
             )}
           </ul>
         )}
@@ -87,9 +99,9 @@ export function ResearchPanels() {
             {awaiting.length === 0 && <li className="p-3" style={muted}>Nothing awaits your word.</li>}
             {awaiting.map((a) => (
               <li key={a.kind + a.id} className="p-3" style={{ borderColor: 'var(--border)' }}>
-                <div className="font-mono" style={{ color: 'var(--text-primary)' }}>{a.id}</div>
+                <div style={{ color: 'var(--text-primary)' }}>{cleanLabel(a.label)}</div>
                 <div className="mt-0.5" style={muted}>
-                  {a.kind === 'result' ? 'result awaiting your verdict' : 'claim awaiting your acceptance'} · {cleanLabel(a.label)}
+                  {a.kind === 'result' ? 'result awaiting your verdict' : 'claim awaiting your acceptance'}{detail ? ` · ${a.id}` : ''}
                 </div>
               </li>
             ))}

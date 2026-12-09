@@ -111,12 +111,22 @@ export function buildRelations(rows: Record<string, string>[], parents: [string,
  *
  * Read from the graph, never from the free-text `status` literal: a verdict is accepted or rejected
  * by the owner's word that decided it (rl:Acceptance "aceito" / rl:Rejection "rejeito, porque");
- * a result takes its verdict's state and, with none, awaits him (the method's rule I1); a claim is
- * accepted by his acceptance and awaits him otherwise. Other kinds carry no state. A record with
- * both words is drawn rejected, the louder of the two. Only `awaiting` and `rejected` are marked:
- * accepted is the quiet default, so the marks point at what needs him.
+ * a result takes its verdict's state; a claim is accepted by his acceptance. A record with both
+ * words is drawn rejected, the louder of the two.
+ *
+ * Changed 2026-12-09 (Studio plan v3, Step 1; owner's decision 3, option c). Until then every
+ * judged record without a word was 'awaiting', so the canvas counted verdicts and claims too and
+ * disagreed with the sidebar and with the session opening. Now:
+ * - 'awaiting' (the diamond) marks exactly the results of the one awaiting definition,
+ *   queries/awaiting.rq, which is the opening's rule; the caller passes that set in.
+ * - a verdict or claim without his word is 'pendingWord', drawn as a quiet ring: it still needs
+ *   him, but it is not in the opening's count, so it must not look like it is.
+ * - a result outside the set with no word (judged by a verdict that waits, or exploratory) gets no
+ *   state: its verdict carries the mark, and an exploratory result is never judged.
+ * Rejected: (a) dropping the mark on verdicts and claims (he would lose sight of them) and
+ * (b) one diamond for everything (the count would no longer be the opening's).
  */
-export type ResearchState = 'accepted' | 'rejected' | 'awaiting';
+export type ResearchState = 'accepted' | 'rejected' | 'awaiting' | 'pendingWord';
 
 export const STATES_QUERY = `PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX rl: <https://research.invalid/ontology#>
@@ -126,17 +136,38 @@ SELECT ?v ?word WHERE {
   ?w a ?word . FILTER(?word IN (rl:Acceptance, rl:Rejection))
 }`;
 
+/** The one awaiting definition (see the file's header); its rows are {v, id}. */
+export { default as AWAITING_QUERY } from './queries/awaiting.rq?raw';
+
 const JUDGED = new Set(['result', 'verdict', 'claim']);
 
-export const STATE_COLOR: Record<'awaiting' | 'rejected', string> = { awaiting: '#f59e0b', rejected: '#ef4444' };
-export const STATE_LABEL: Record<'awaiting' | 'rejected', string> = {
-  awaiting: 'awaiting your verdict', rejected: 'rejected',
+export type MarkedState = 'awaiting' | 'rejected' | 'pendingWord';
+export const STATE_COLOR: Record<MarkedState, string> = { awaiting: '#f59e0b', rejected: '#ef4444', pendingWord: '#a6adc8' };
+export const STATE_LABEL: Record<MarkedState, string> = {
+  awaiting: 'awaiting your verdict', rejected: 'rejected', pendingWord: 'without your word yet',
 };
 
-/** State per view class, for the judged kinds among `views`. `rows` are plain values ({v, word}). */
-export function buildStates(views: string[], rows: Record<string, string>[]): Record<string, ResearchState> {
-  const words = new Map<string, Set<string>>();
+/**
+ * The awaiting set, from the rows of queries/awaiting.rq. Both keys are kept so the canvas (keyed
+ * by view class) and the sidebar (keyed by record id) read one result and cannot drift apart.
+ */
+export function awaitingSet(rows: Record<string, string>[]): { views: Set<string>; ids: Set<string> } {
+  const views = new Set<string>(), ids = new Set<string>();
   for (const r of rows) {
+    if (!r.v || !r.id) throw new Error(`awaiting.rq returned a row without ?v or ?id: ${JSON.stringify(r)}`);
+    views.add(r.v);
+    ids.add(r.id);
+  }
+  return { views, ids };
+}
+
+/**
+ * State per view class, for the judged kinds among `views`. `wordRows` are plain values ({v, word})
+ * of STATES_QUERY; `awaiting` is awaitingSet().views.
+ */
+export function buildStates(views: string[], wordRows: Record<string, string>[], awaiting: Set<string>): Record<string, ResearchState> {
+  const words = new Map<string, Set<string>>();
+  for (const r of wordRows) {
     if (!r.v || !r.word) continue;
     if (!words.has(r.v)) words.set(r.v, new Set());
     words.get(r.v)!.add(r.word.slice(r.word.lastIndexOf('#') + 1));
@@ -146,7 +177,10 @@ export function buildStates(views: string[], rows: Record<string, string>[]): Re
     const k = kindOf(v);
     if (!k || !JUDGED.has(k)) continue;
     const w = words.get(v);
-    out[v] = w?.has('Rejection') ? 'rejected' : w?.has('Acceptance') ? 'accepted' : 'awaiting';
+    if (w?.has('Rejection')) out[v] = 'rejected';
+    else if (w?.has('Acceptance')) out[v] = 'accepted';
+    else if (awaiting.has(v)) out[v] = 'awaiting';
+    else if (k !== 'result') out[v] = 'pendingWord';
   }
   return out;
 }
@@ -154,12 +188,14 @@ export function buildStates(views: string[], rows: Record<string, string>[]): Re
 // ------------------------------------------------------------------ card text (2026-11-30)
 
 /**
- * A research record's card as two short lines: its id, then its name cut to fit. The view-class label
- * research_graph.py writes carries the kind mark and word, the id, the name, then the role in
- * brackets and old aliases ("▶ Front F-example: sample: does the widget keep its shape ... [robustness]
- * (aliases: X)"). On a card the kind is already the colour and the full label stays in the
- * inspector, so the card keeps what is read at a glance (synthesis 2026-11-30, small cards).
- * A label that does not follow that shape is returned whole rather than guessed at.
+ * A research record's card text: its name, cut to fit. The view-class label research_graph.py
+ * writes carries the kind mark and word, the id, the name, then the role in brackets and old
+ * aliases ("▶ Front F-p: a name [role] (aliases: P)"). On a card the kind is already the colour
+ * and the full label stays in the inspector.
+ * Changed 2026-12-09 (Studio plan v3, Step 1): the id line is gone. Until then the card was two
+ * lines, id then name; ids are the method's bookkeeping, and from Step 1 on they appear only
+ * behind the inspector's detail toggle. A record with no name still shows its id rather than an
+ * empty card (fail loudly), and a label that does not follow the shape is returned whole.
  */
 export function cardText(label: string, max = 40): string {
   const m = /^\S+\s+\S+\s+([^\s:]+)(?::\s*(.*))?$/.exec(label.trim());
@@ -167,7 +203,7 @@ export function cardText(label: string, max = 40): string {
   const id = m[1];
   const rest = (m[2] ?? '').replace(/\s*\(aliases:[^)]*\)\s*$/, '').replace(/\s*\[[^\]]*\]\s*$/, '').trim();
   if (!rest) return id;
-  return `${id}\n${rest.length > max ? `${rest.slice(0, max - 1).trimEnd()}…` : rest}`;
+  return rest.length > max ? `${rest.slice(0, max - 1).trimEnd()}…` : rest;
 }
 
 // ------------------------------------------------- layers and cross links (2026-11-30, interconnection)
