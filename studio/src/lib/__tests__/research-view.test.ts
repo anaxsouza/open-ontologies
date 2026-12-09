@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingSet, buildRelations, buildStates, cardText, kindOf, relationLabel } from '../research-view'
+import { awaitingSet, buildRelations, buildStates, cardText, initialCollapsed, kindOf, relationLabel } from '../research-view'
 import { toGraphData } from '../graph3d-model'
 import { buildSchema, schemaElements } from '../graph-model'
 import { parseRows } from '../sparql-rows'
@@ -174,5 +174,12 @@ describe('Graph view folding', () => {
   it('moves the louder hidden state onto the folded card', () => {
     expect(String(nodes[0].classes)).toContain('state-awaiting')
     expect(String(nodes[0].classes)).toContain('folded')
+  })
+})
+
+describe('initialCollapsed', () => {
+  it('folds every front and nothing else', () => {
+    const F1 = `${V}/front/F-p`, F2 = `${V}/front/F-q`
+    expect([...initialCollapsed([V, F1, F2, E1, R1, C1])].sort()).toEqual([F1, F2])
   })
 })

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import cytoscape, { type Core, type ElementDefinition, type NodeSingular, type StylesheetStyle } from 'cytoscape';
 import dagre from 'cytoscape-dagre';
 import * as mcp from '../lib/mcp-client';
-import { AWAITING_QUERY, awaitingSet, buildRelations, buildStates, kindOf, RELATIONS_QUERY, STATE_COLOR, STATE_LABEL, STATES_QUERY, type ResearchRelation, type ResearchState } from '../lib/research-view';
+import { AWAITING_QUERY, awaitingSet, buildRelations, buildStates, initialCollapsed, KIND_RANK, kindOf, RELATIONS_QUERY, STATE_COLOR, STATE_LABEL, STATES_QUERY, type ResearchRelation, type ResearchState } from '../lib/research-view';
+import { screenStats, type ScreenStats } from '../lib/screen-stats';
 import { onGraphChanged } from '../lib/graph-refresh';
 import { parseRows } from '../lib/sparql-rows';
 import {
@@ -40,7 +41,7 @@ const Q = {
   FILTER(isIRI(?c))
 }`,
 };
-import { DAGRE, packedDagre } from '../lib/graph-layout';
+import { bandBox, DAGRE, firstView, packedDagre } from '../lib/graph-layout';
 
 const iri = (u: string) => `<${u.replace(/[<>"{}|^`\\\s]/g, '')}>`;
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -73,6 +74,10 @@ const STYLE: StylesheetStyle[] = [
   } },
   // text-justify is supported by cytoscape 3.33 but missing from @types/cytoscape.
   { selector: 'node.card.open', style: { 'text-justify': 'left', 'font-size': 11, 'line-height': 1.35 } as StylesheetStyle['style'] },
+  // Research cards (2026-12-09, Studio plan v3 Step 1): 16 px on closed and opened cards alike, so
+  // at the first view's readable zoom (0.75) the text renders at 12 px. Before, cards drew at 12 px
+  // and an opened card dropped to 11 px, a few px smaller still once the view fitted a wide band.
+  { selector: 'node.card.research', style: { 'font-size': 16, 'text-max-width': '240px' } },
   // text-overflow-wrap is supported by cytoscape 3.33 but missing from @types/cytoscape; it lets
   // identifier-like labels with no spaces (long local names) wrap instead of making very wide nodes.
   { selector: 'node.inst', style: { 'font-size': 14, 'text-max-width': '260px', 'text-overflow-wrap': 'anywhere', 'background-color': '#1e1e2e', padding: '7px' } as StylesheetStyle['style'] },
@@ -107,12 +112,17 @@ const STYLE: StylesheetStyle[] = [
   { selector: 'edge.prop, edge.link', style: { 'text-rotation': 'autorotate' } },
   // Named research relations (2026-11-29, research-view.ts). An upward one points at the parent,
   // which sits above, so its arrowhead is on the source end.
-  { selector: 'edge.rel', style: { label: 'data(label)', 'text-rotation': 'autorotate', 'line-color': '#94a3b8', 'target-arrow-color': '#94a3b8', color: '#bac2de' } },
+  // Since 2026-12-09 (Step 1) a tree edge's name shows only while one of its cards is selected: on
+  // the first screen the names ("in front", "result of") repeated what the bands already say.
+  { selector: 'edge.rel', style: { label: '', 'text-rotation': 'autorotate', 'line-color': '#94a3b8', 'target-arrow-color': '#94a3b8', color: '#bac2de' } },
+  { selector: 'edge.rel.hl', style: { label: 'data(label)' } },
   { selector: 'edge.rel.up', style: { 'target-arrow-shape': 'none', 'source-arrow-shape': 'triangle', 'source-arrow-color': '#94a3b8' } },
   // Cross links (2026-11-30): dashed and quiet, names hidden until one of their records is picked.
   { selector: 'edge.cross', style: { 'line-style': 'dashed', 'line-dash-pattern': [6, 4], width: 1, opacity: 0.5, label: '', 'line-color': '#89b4fa', 'source-arrow-color': '#89b4fa', 'target-arrow-color': '#89b4fa' } as StylesheetStyle['style'] },
   { selector: 'edge.cross.same', style: { 'curve-style': 'unbundled-bezier', 'control-point-distances': [-70], 'control-point-weights': [0.5] } as StylesheetStyle['style'] },
   { selector: 'edge.cross.hl', style: { opacity: 1, width: 1.6, label: 'data(label)' } },
+  // One line per pair of folded fronts (2026-12-09, graph-model.ts summaryLinks); its count on tap.
+  { selector: 'edge.summary', style: { 'target-arrow-shape': 'none', 'source-arrow-shape': 'none', 'line-style': 'solid', opacity: 0.35 } as StylesheetStyle['style'] },
   { selector: 'edge:loop', style: { 'loop-direction': '90deg', 'loop-sweep': '-60deg', 'control-point-step-size': 56, 'text-rotation': 'none' } },
   { selector: '.faded', style: { opacity: 0.18 } },
 ];
@@ -143,6 +153,11 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const [search, setSearch] = useState('');
   const [hits, setHits] = useState<{ uri: string; label: string }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [detail, setDetail] = useState(false);
+  const [stats, setStats] = useState<ScreenStats | null>(null);
+  // The first fold happens once per mounting of the view (2026-12-09, Step 1); a reload after the
+  // owner unfolded something must not fold it again behind his back.
+  const firstFold = useRef(true);
 
   const load = useCallback(async () => {
     setError(null);
@@ -159,6 +174,12 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
         const parents = [...sc.classes.values()].flatMap((ci) => ci.parents.map((p) => [ci.uri, p] as [string, string]));
         setRelations(buildRelations(relRows, parents));
         setStates(buildStates([...sc.classes.keys()], stateRows, awaitingSet(awaitingRows).views));
+        // Folded in the same render batch as the schema, so the first drawn elements are folded and
+        // the first view is computed on them, not on the whole tree.
+        if (firstFold.current) {
+          firstFold.current = false;
+          setCollapsed(initialCollapsed(sc.classes.keys()));
+        }
       } else {
         setRelations([]);
         setStates({});
@@ -270,7 +291,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       const n = cy.getElementById(id);
       if (n.nonempty()) {
         cy.elements().difference(n.closedNeighborhood()).addClass('faded');
-        n.connectedEdges('.cross').addClass('hl');
+        n.connectedEdges().addClass('hl');
       }
     };
     cy.on('tap', 'node', (e) => {
@@ -299,6 +320,10 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       if (d.kind === 'group') handlers.current.setInst((prev) => explodeGroup(prev, d.id, infoRef.current));
     });
     (window as unknown as { __oo_cy?: Core }).__oo_cy = cy;
+    // The readout (2026-12-09, Step 1) follows the renderer: every pan, zoom and resize.
+    const readStats = () => setStats(screenStats(cy));
+    cy.on('viewport resize', readStats);
+    (window as unknown as { __oo_stats?: () => ScreenStats }).__oo_stats = () => screenStats(cy);
     return () => { cy.destroy(); cyRef.current = null; };
   }, []);
 
@@ -314,16 +339,48 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       cy.add(elements as ElementDefinition[]);
     });
     const grew = fresh || cy.nodes().toArray().some((n) => !before.has(n.id()));
+    const research = mode === 'schema' && cy.nodes().toArray().some((n) => kindOf(n.id()) !== undefined);
     if (mode === 'schema') {
       const c = cy.container();
-      packedDagre(cy, c && c.clientHeight > 0 ? c.clientWidth / c.clientHeight : 16 / 9);
+      packedDagre(cy, c && c.clientHeight > 0 ? c.clientWidth / c.clientHeight : 16 / 9, c?.clientWidth || 1200);
     } else if (inst.root) {
       // Left to right along the links: what points at the root (records,
       // results) sits on its left, what the root points at on its right.
       cy.layout({ ...DAGRE, rankDir: 'LR', nodeSep: 8, rankSep: 110, edgeSep: 6 } as cytoscape.LayoutOptions).run();
     }
-    if (grew) cy.fit(undefined, 52);
+    if (grew && research) {
+      // The first view of a research graph (2026-12-09, Step 1; graph-layout.ts firstView): readable
+      // zoom when everything fits, else the fronts band and its conclusions kept in view.
+      const bb = cy.elements().boundingBox({});
+      const keep = bandBox(cy, KIND_RANK.front) ?? bb;
+      const v = firstView(bb, keep, { w: cy.width(), h: cy.height() });
+      cy.viewport({ zoom: v.zoom, pan: v.pan });
+    } else if (grew) cy.fit(undefined, 52);
+    setStats(screenStats(cy));
   }, [elements, mode, inst.root]);
+
+  // A side panel opening or closing changes the canvas without a window resize, which is the only
+  // resize cytoscape listens to (2026-12-09, Step 1). Re-measure and re-wrap the bands, keeping the
+  // zoom and pan he has.
+  useEffect(() => {
+    const el = box.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let last = el.clientWidth;
+    const ro = new ResizeObserver(() => {
+      const cy = cyRef.current;
+      if (!cy || el.clientWidth === 0) return;
+      cy.resize();
+      if (el.clientWidth === last) return;
+      last = el.clientWidth;
+      if (lastMode.current !== 'schema') return;
+      const zoom = cy.zoom(), pan = { ...cy.pan() };
+      packedDagre(cy, el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 16 / 9, el.clientWidth);
+      cy.viewport({ zoom, pan });
+      setStats(screenStats(cy));
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   const counts = useMemo(() => {
     const n = elements.filter((e) => e.group === 'nodes').length;
@@ -342,12 +399,14 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     if (seen.size > PALETTE.length) return [];
     const kinds = [...seen].map(([label, color]) => ({ label, color })).sort((a, b) => a.label.localeCompare(b.label, lang));
     // The marks for research records that need the owner, with how many carry each (2026-11-29).
+    // Counted over the whole graph, folded or not (2026-12-09, Step 1): the awaiting number is the
+    // one the session opening gives, not the number of cards that carry a diamond.
     const marks = (['awaiting', 'pendingWord', 'rejected'] as const).flatMap((st) => {
-      const n = elements.filter((e) => e.group === 'nodes' && String(e.classes ?? '').includes(`state-${st}`)).length;
+      const n = mode === 'schema' ? Object.values(states).filter((x) => x === st).length : 0;
       return n > 0 ? [{ label: `${STATE_LABEL[st]} (${n})`, color: STATE_COLOR[st] }] : [];
     });
     return [...kinds, ...marks];
-  }, [elements, lang]);
+  }, [elements, lang, states, mode]);
 
   return (
     <div className="absolute inset-0" style={{ background: '#1e1e2e' }}>
@@ -410,6 +469,14 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
               <span style={{ width: 9, height: 9, borderRadius: 2, border: `2px solid ${l.color}`, display: 'inline-block' }} />{l.label}
             </span>
           ))}
+          <button onClick={() => setDetail((v) => !v)} style={{ color: detail ? '#89b4fa' : '#7f849c' }}
+                  title="Show how the view renders: zoom, rendered text size, cards fully in view">detail</button>
+          {detail && stats && (
+            <span className="w-full font-mono" data-testid="screen-stats">
+              zoom {stats.zoom.toFixed(2)} · rendered font {Number.isFinite(stats.renderedFontPx) ? stats.renderedFontPx.toFixed(1) : '?'} px
+              {stats.renderedFontPx < 12 ? ' (below 12 px)' : ''} · cards fully in view {stats.inView} / {stats.total}
+            </span>
+          )}
         </div>
       )}
 
