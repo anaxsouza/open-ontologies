@@ -151,6 +151,8 @@ export function firstView(contentBox: Box, keepBox: Box, canvas: Size,
 export function snapToKindLayers(c: Collection, canvasWidth: number, zoom = READABLE_ZOOM) {
   const nodes = c.nodes().filter((n: NodeSingular) => KIND_RANK[kindOf(n.id()) ?? ''] !== undefined);
   if (nodes.empty()) return;
+  // No fallback width (fix round 1): bands wrapped to a guessed width would be cut or lone-carded.
+  if (!(canvasWidth > 0)) throw new Error(`cannot wrap research bands: the canvas has no width (${canvasWidth})`);
   const top = c.boundingBox({}).y1;
   const ids = new Set(nodes.map((n: NodeSingular) => n.id()));
   const under = new Map<string, NodeSingular[]>();
@@ -203,4 +205,27 @@ export function bandBox(cy: Core, rank: number): Box | undefined {
   const all = band.union(cy.nodes().filter((n: NodeSingular) => ids.has(n.data('attachedTo'))));
   const bb = all.boundingBox({});
   return { x1: bb.x1, y1: bb.y1, x2: bb.x2, y2: bb.y2 };
+}
+
+/**
+ * Re-wrap a research graph's bands after the canvas changed width (a side panel toggled), and say
+ * whether it did. Fix round 1 (2026-12-09): limited to research graphs; any other graph is left
+ * exactly as it is, positions, zoom and pan, so cards its user dragged stay put.
+ * On a research graph the zoom is kept and the pan corrected twice: the bands are centred on the
+ * new width (panels open on the right, so an unchanged pan left the right half cut), and when
+ * re-wrapping pushes the fronts band and its conclusions under the legend (`legendInset` px at the
+ * bottom) the view moves up just enough to bring them back. Step 2's fold store owns the pan; this
+ * correction is to be rebuilt on it.
+ */
+export function rewrapOnResize(cy: Core, width: number, height: number, legendInset = 68): boolean {
+  if (!cy.nodes().toArray().some((n) => kindOf(n.id()) !== undefined)) return false;
+  const zoom = cy.zoom(), pan = { ...cy.pan() };
+  packedDagre(cy, height > 0 ? width / height : 16 / 9, width, zoom);
+  const bb = cy.elements().boundingBox({});
+  pan.x = cy.width() / 2 - zoom * (bb.x1 + bb.x2) / 2;
+  const keep = bandBox(cy, KIND_RANK.front);
+  const floor = cy.height() - legendInset;
+  if (keep && keep.y2 * zoom + pan.y > floor) pan.y -= keep.y2 * zoom + pan.y - floor;
+  cy.viewport({ zoom, pan });
+  return true;
 }

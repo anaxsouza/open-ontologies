@@ -41,7 +41,7 @@ const Q = {
   FILTER(isIRI(?c))
 }`,
 };
-import { bandBox, DAGRE, firstView, packedDagre } from '../lib/graph-layout';
+import { bandBox, DAGRE, firstView, packedDagre, rewrapOnResize } from '../lib/graph-layout';
 
 const iri = (u: string) => `<${u.replace(/[<>"{}|^`\\\s]/g, '')}>`;
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
@@ -155,6 +155,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const [busy, setBusy] = useState(false);
   const [detail, setDetail] = useState(false);
   const [stats, setStats] = useState<ScreenStats | null>(null);
+  const [layoutError, setLayoutError] = useState<string | null>(null);
   // The first fold happens once per mounting of the view (2026-12-09, Step 1); a reload after the
   // owner unfolded something must not fold it again behind his back.
   const firstFold = useRef(true);
@@ -342,7 +343,15 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     const research = mode === 'schema' && cy.nodes().toArray().some((n) => kindOf(n.id()) !== undefined);
     if (mode === 'schema') {
       const c = cy.container();
-      packedDagre(cy, c && c.clientHeight > 0 ? c.clientWidth / c.clientHeight : 16 / 9, c?.clientWidth || 1200);
+      // No fallback width (fix round 1, owner's rule: fail loudly): a research band laid out on a
+      // canvas with no width throws, and the message is shown over the canvas.
+      try {
+        packedDagre(cy, c && c.clientHeight > 0 ? c.clientWidth / c.clientHeight : 16 / 9, c?.clientWidth ?? 0);
+        setLayoutError(null);
+      } catch (e) {
+        setLayoutError(e instanceof Error ? e.message : String(e));
+        return;
+      }
     } else if (inst.root) {
       // Left to right along the links: what points at the root (records,
       // results) sits on its left, what the root points at on its right.
@@ -361,32 +370,29 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   }, [elements, mode, inst.root]);
 
   // A side panel opening or closing changes the canvas without a window resize, which is the only
-  // resize cytoscape listens to (2026-12-09, Step 1). Re-measure and re-wrap the bands, keeping the
-  // zoom he has. The pan is kept too, with two corrections measured on the built app: the bands are
-  // centred on the new width (panels open on the right, so an unchanged pan left the right half cut),
-  // and when re-wrapping adds a line that pushes the fronts band and its conclusions under the
-  // legend, the view moves up just enough to bring them back (the plan's rule that conclusions stay
-  // in view outranks an unchanged pan).
+  // resize cytoscape listens to (2026-12-09, Step 1). Every graph gets cy.resize(); only a research
+  // graph is re-wrapped (graph-layout.ts rewrapOnResize). Fix round 1: this effect first re-laid out
+  // any schema graph, so another ontology lost the positions its user dragged cards to.
+  // Step 2 owns the pan: until its fold store keeps the viewport, the re-wrap here keeps the zoom and
+  // corrects the pan (see rewrapOnResize), which can discard a pan he chose.
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
     let last = el.clientWidth;
     const ro = new ResizeObserver(() => {
       const cy = cyRef.current;
+      // A zero width is a hidden canvas (another mode is showing); the observer fires again when it shows.
       if (!cy || el.clientWidth === 0) return;
       cy.resize();
       if (el.clientWidth === last) return;
       last = el.clientWidth;
       if (lastMode.current !== 'schema') return;
-      const zoom = cy.zoom(), pan = { ...cy.pan() };
-      packedDagre(cy, el.clientHeight > 0 ? el.clientWidth / el.clientHeight : 16 / 9, el.clientWidth, zoom);
-      const bb = cy.elements().boundingBox({});
-      pan.x = cy.width() / 2 - zoom * (bb.x1 + bb.x2) / 2;
-      const keep = bandBox(cy, KIND_RANK.front);
-      const floor = cy.height() - 56 - 12;
-      if (keep && keep.y2 * zoom + pan.y > floor) pan.y -= keep.y2 * zoom + pan.y - floor;
-      cy.viewport({ zoom, pan });
-      setStats(screenStats(cy));
+      try {
+        if (rewrapOnResize(cy, el.clientWidth, el.clientHeight)) setStats(screenStats(cy));
+        setLayoutError(null);
+      } catch (e) {
+        setLayoutError(e instanceof Error ? e.message : String(e));
+      }
     });
     ro.observe(el);
     return () => ro.disconnect();
@@ -490,6 +496,11 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
         </div>
       )}
 
+      {layoutError && (
+        <div className="absolute inset-x-0 top-12 flex justify-center text-sm" style={{ color: '#f38ba8', pointerEvents: 'none' }}>
+          Layout failed: {layoutError}
+        </div>
+      )}
       {(error || (schema && elements.length === 0)) && (
         <div className="absolute inset-0 flex items-center justify-center text-sm" style={{ color: '#7f849c', pointerEvents: 'none' }}>
           {error ? `Query failed: ${error}`

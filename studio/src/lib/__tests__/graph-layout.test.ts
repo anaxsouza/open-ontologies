@@ -68,3 +68,29 @@ describe('firstView insets', () => {
     expect(fit.pan.y).toBeGreaterThanOrEqual(40);
   });
 });
+
+// Fix round 1 (2026-12-09): the panel-toggle re-wrap is for research graphs only; any other
+// ontology keeps the positions its user dragged cards to.
+import cytoscape from 'cytoscape';
+import { rewrapOnResize, snapToKindLayers } from '../graph-layout';
+
+describe('rewrapOnResize', () => {
+  it('leaves a graph that is not a research graph exactly where it was', () => {
+    const cy = cytoscape({ headless: true, styleEnabled: true, layout: { name: 'preset' }, elements: [
+      { data: { id: 'http://example.org/o#A' }, position: { x: 10, y: 20 } },
+      { data: { id: 'http://example.org/o#B' }, position: { x: 300, y: 40 } },
+      { data: { id: 'e', source: 'http://example.org/o#A', target: 'http://example.org/o#B' } },
+    ] });
+    cy.viewport({ zoom: 1.3, pan: { x: 17, y: 9 } });
+    expect(rewrapOnResize(cy, 800, 600)).toBe(false);
+    expect(cy.nodes().map((n) => n.position())).toEqual([{ x: 10, y: 20 }, { x: 300, y: 40 }]);
+    expect([cy.zoom(), cy.pan()]).toEqual([1.3, { x: 17, y: 9 }]);
+  });
+});
+
+describe('canvas width', () => {
+  it('fails loudly when a research band is laid out on a canvas with no width', () => {
+    const cy = cytoscape({ headless: true, styleEnabled: true, elements: [{ data: { id: 'https://research.invalid/p/x/view/front/F-p' } }] });
+    expect(() => snapToKindLayers(cy.elements(), 0)).toThrow(/width/);
+  });
+});
