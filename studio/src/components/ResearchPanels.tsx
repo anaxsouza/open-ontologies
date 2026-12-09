@@ -3,7 +3,7 @@ import * as mcp from '../lib/mcp-client';
 import { onGraphChanged } from '../lib/graph-refresh';
 import {
   AWAITING_CLAIMS_QUERY, buildAwaiting, buildClaims, buildDecisions, buildRules, cleanLabel, CLAIMS_QUERY,
-  DECISIONS_QUERY, plainRows, RESULT_LABELS_QUERY, ruleText, RULES_QUERY, UNCHECKED_QUERY,
+  DECISIONS_QUERY, plainRows, RESULT_LABELS_QUERY, ruleRecord, ruleText, RULES_QUERY, UNCHECKED_QUERY,
   type AwaitingRow, type ClaimRow, type DecisionRow, type RuleFailureRow,
 } from '../lib/research-panels';
 import { AWAITING_QUERY, awaitingSet } from '../lib/research-view';
@@ -81,6 +81,7 @@ export function ResearchPanels() {
                   <span style={{ width: 8, height: 8, borderRadius: 4, background: SEVERITY_COLOR[r.severity] ?? '#94a3b8', display: 'inline-block', flexShrink: 0 }} />
                   <span style={{ color: 'var(--text-primary)' }}>{ruleText(r)}</span>
                 </div>
+                {ruleRecord(r) && <div className="mt-0.5 ml-4" style={muted}>{ruleRecord(r)}</div>}
                 {detail && (
                   <div className="mt-0.5 font-mono break-all" style={muted}>{r.rule} · {r.id ?? ''} · {r.message}</div>
                 )}
