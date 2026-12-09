@@ -5,7 +5,7 @@ import { buildSchema, schemaElements } from '../graph-model'
 import { parseRows } from '../sparql-rows'
 
 // Research graphs as research_graph.py writes them (local to the fork, 2026-11-29).
-const V = 'https://research.invalid/p/thesis/view'
+const V = 'https://research.invalid/p/example/view'
 const RL = 'https://research.invalid/ontology#'
 const E1 = `${V}/experiment/E1`, R1 = `${V}/result/R1`, R2 = `${V}/result/R2`, C1 = `${V}/claim/C1`
 
@@ -49,7 +49,7 @@ describe('3D view with relations', () => {
       properties: [],
       edges: [{ source: R1, target: E1 }],
       relations: [{ from: R1, to: E1, label: 'result of', upward: true }],
-    }, { kind: 'live', file: 'thesis.ttl' })
+    }, { kind: 'live', file: 'example.ttl' })
     expect(links).toEqual([{ source: R1, target: E1, warrant: 'asserted', label: 'result of' }])
   })
 })
@@ -112,18 +112,18 @@ describe('buildStates', () => {
 
 describe('cardText', () => {
   it('keeps the id and a short name, without the role and aliases', () => {
-    expect(cardText('▶ Front F-vision: vision: does attention on an object behave as in P1? [external-validity] (aliases: V)'))
-      .toBe('F-vision\nvision: does attention on an object beh…')
+    expect(cardText('▶ Front F-example: sample: does the widget keep its shape under load? [robustness] (aliases: X)'))
+      .toBe('F-example\nsample: does the widget keep its shape…')
   })
   it('keeps a short name whole', () => {
-    expect(cardText('◇ Side S-abstention: does what remains give usable abstention? (aliases: L4)', 60))
-      .toBe('S-abstention\ndoes what remains give usable abstention?')
+    expect(cardText('◇ Side S-example: does the remainder give a usable answer? (aliases: Y)', 60))
+      .toBe('S-example\ndoes the remainder give a usable answer?')
   })
   it('shows only the id when there is no name', () => {
     expect(cardText('■ Result R-12')).toBe('R-12')
   })
   it('returns a label of another shape whole', () => {
-    expect(cardText('Project thesis (hierarchy view)')).toBe('Project thesis (hierarchy view)')
+    expect(cardText('Project example (hierarchy view)')).toBe('Project example (hierarchy view)')
   })
 })
 

@@ -117,21 +117,21 @@ describe('warrantCounts', () => {
 // Local change, 2026-11-29: the vocabulary is left out and every view class carries its kind.
 const RESEARCH: GraphView = {
   classes: [
-    { iri: 'https://research.invalid/p/thesis/view' },
-    { iri: 'https://research.invalid/p/thesis/view/front/F1', label: 'F1' },
-    { iri: 'https://research.invalid/p/thesis/view/claim/C1', label: 'C1' },
+    { iri: 'https://research.invalid/p/example/view' },
+    { iri: 'https://research.invalid/p/example/view/front/F1', label: 'F1' },
+    { iri: 'https://research.invalid/p/example/view/claim/C1', label: 'C1' },
     { iri: 'https://research.invalid/ontology#Front', label: 'Front' },
   ],
   properties: [],
   edges: [
-    { source: 'https://research.invalid/p/thesis/view/front/F1', target: 'https://research.invalid/p/thesis/view' },
-    { source: 'https://research.invalid/p/thesis/view/claim/C1', target: 'https://research.invalid/p/thesis/view/front/F1' },
-    { source: 'https://research.invalid/p/thesis/view/front/F1', target: 'https://research.invalid/ontology#Front' },
+    { source: 'https://research.invalid/p/example/view/front/F1', target: 'https://research.invalid/p/example/view' },
+    { source: 'https://research.invalid/p/example/view/claim/C1', target: 'https://research.invalid/p/example/view/front/F1' },
+    { source: 'https://research.invalid/p/example/view/front/F1', target: 'https://research.invalid/ontology#Front' },
   ],
 }
 
 describe('research graph', () => {
-  const live = { kind: 'live', file: 'thesis.ttl' } as const
+  const live = { kind: 'live', file: 'example.ttl' } as const
 
   it('draws only the view classes, each with its kind', () => {
     const { nodes, links } = toGraphData(RESEARCH, live)
