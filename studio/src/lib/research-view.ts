@@ -111,20 +111,20 @@ export function buildRelations(rows: Record<string, string>[], parents: [string,
  *
  * Read from the graph, never from the free-text `status` literal: a verdict is accepted or rejected
  * by the owner's word that decided it (rl:Acceptance "aceito" / rl:Rejection "rejeito, porque");
- * a result takes its verdict's state; a claim is accepted by his acceptance. A record with both
+ * a result takes its verdict's state; a claim is accepted by the user's acceptance. A record with both
  * words is drawn rejected, the louder of the two.
  *
- * Changed 2026-12-09 (Studio plan v3, Step 1; owner's decision 3, option c). Until then every
+ * Changed 2026-12-09 (a user decision). Until then every
  * judged record without a word was 'awaiting', so the canvas counted verdicts and claims too and
- * disagreed with the sidebar and with the session opening. Now:
+ * disagreed with the sidebar and with the research method's own waiting list. Now:
  * - 'awaiting' (the diamond) marks exactly the results of the one awaiting definition,
- *   queries/awaiting.rq, which is the opening's rule; the caller passes that set in.
- * - a verdict or claim without his word is 'pendingWord', drawn as a quiet ring: it still needs
- *   him, but it is not in the opening's count, so it must not look like it is.
+ *   queries/awaiting.rq, which is that method's rule; the caller passes that set in.
+ * - a verdict or claim without the user's word is 'pendingWord', drawn as a quiet ring: it still needs
+ *   the user, but it is not in the method's count, so it must not look like it is.
  * - a result outside the set with no word (judged by a verdict that waits, or exploratory) gets no
  *   state: its verdict carries the mark, and an exploratory result is never judged.
- * Rejected: (a) dropping the mark on verdicts and claims (he would lose sight of them) and
- * (b) one diamond for everything (the count would no longer be the opening's).
+ * Rejected: (a) dropping the mark on verdicts and claims (the user would lose sight of them) and
+ * (b) one diamond for everything (the count would no longer be the method's).
  */
 export type ResearchState = 'accepted' | 'rejected' | 'awaiting' | 'pendingWord';
 
@@ -192,8 +192,8 @@ export function buildStates(views: string[], wordRows: Record<string, string>[],
  * writes carries the kind mark and word, the id, the name, then the role in brackets and old
  * aliases ("▶ Front F-p: a name [role] (aliases: P)"). On a card the kind is already the colour
  * and the full label stays in the inspector.
- * Changed 2026-12-09 (Studio plan v3, Step 1): the id line is gone. Until then the card was two
- * lines, id then name; ids are the method's bookkeeping, and from Step 1 on they appear only
+ * Changed 2026-12-09: the id line is gone. Until then the card was two
+ * lines, id then name; ids are the method's bookkeeping, and from 2026-12-09 on they appear only
  * behind the inspector's detail toggle. A record with no name still shows its id rather than an
  * empty card (fail loudly), and a label that does not follow the shape is returned whole.
  */
@@ -247,13 +247,12 @@ export function isCrossLink(a: string, b: string, parentsOf: (x: string) => stri
   return primaryParent(a, parentsOf(a)) !== b && primaryParent(b, parentsOf(b)) !== a;
 }
 
-// ------------------------------------------------------------- first fold (2026-12-09, Step 1)
+// ------------------------------------------------------------- first fold (2026-12-09)
 
 /**
- * What the Graph view folds when a research graph is first drawn: every front. Studio plan v3,
- * Step 1: about two dozen cards (project, question, sides, folded fronts and the conclusions under
- * them) is a first screen the owner can read; the whole tree is not. Applied once per load of the
- * view, never after he has folded or unfolded anything (Step 2 makes that survive a reload).
+ * What the Graph view folds when a research graph is first drawn: every front. About two dozen cards (project, question, sides, folded fronts and the conclusions under
+ * them) is a first screen the user can read; the whole tree is not. Applied once per load of the
+ * view, never after the user has folded or unfolded anything (a later change makes that survive a reload).
  */
 export function initialCollapsed(views: Iterable<string>): Set<string> {
   return new Set([...views].filter((v) => kindOf(v) === 'front'));

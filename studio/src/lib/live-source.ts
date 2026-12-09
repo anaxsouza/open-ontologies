@@ -124,8 +124,8 @@ export function createLiveSource(deps: LiveDeps): DemoSource {
       if (![...classes.keys()].some((iri) => kindOf(iri) !== undefined)) {
         return { classes: [...classes.values()], properties: [], edges }
       }
-      // The awaiting set (2026-12-09, Studio plan v3 Step 1) is the one the Graph view and the
-      // sidebar read, so the 3D view's marks count the same results as the session opening.
+      // The awaiting set (2026-12-09) is the one the Graph view and the
+      // sidebar read, so the 3D view's marks count the same results as the research method's own waiting list.
       const [relRows, stateRows, awaitingRows] = await Promise.all([
         deps.sparqlQuery(RELATIONS_QUERY).then(rows),
         deps.sparqlQuery(STATES_QUERY).then(rows),

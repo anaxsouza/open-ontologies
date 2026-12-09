@@ -1,4 +1,4 @@
-// The Graph view's band layout (Studio plan v3, Step 1, 2026-12-09): wrapped bands, empty bands
+// The Graph view's band layout (2026-12-09): wrapped bands, empty bands
 // collapsed, and the first view. Plain numbers, no research records.
 import { describe, expect, it } from 'vitest';
 import { bandOffsets, firstView, layerLines } from '../graph-layout';
@@ -69,7 +69,7 @@ describe('firstView insets', () => {
   });
 });
 
-// Fix round 1 (2026-12-09): the panel-toggle re-wrap is for research graphs only; any other
+// Since 2026-12-09: the panel-toggle re-wrap is for research graphs only; any other
 // ontology keeps the positions its user dragged cards to.
 import cytoscape from 'cytoscape';
 import { rewrapOnResize, snapToKindLayers } from '../graph-layout';

@@ -49,8 +49,8 @@ const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 const FONT = '-apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Segoe UI", sans-serif';
 /**
  * A mark drawn just below a card, centred: the state decorator (see the node.state-* rules). A
- * diamond for the records the owner must act on; a ring (2026-12-09, decision 3 c) for a verdict or
- * claim without his word, quieter so it is not read as part of the awaiting count.
+ * diamond for the records the user must act on; a ring (2026-12-09, a user decision) for a verdict or
+ * claim without the user's word, quieter so it is not read as part of the awaiting count.
  */
 function decorator(color: string, filled: boolean, shape: 'diamond' | 'ring' = 'diamond'): StylesheetStyle['style'] {
   const mark = shape === 'ring'
@@ -74,7 +74,7 @@ const STYLE: StylesheetStyle[] = [
   } },
   // text-justify is supported by cytoscape 3.33 but missing from @types/cytoscape.
   { selector: 'node.card.open', style: { 'text-justify': 'left', 'font-size': 11, 'line-height': 1.35 } as StylesheetStyle['style'] },
-  // Research cards (2026-12-09, Studio plan v3 Step 1): 16 px on closed and opened cards alike, so
+  // Research cards (2026-12-09): 16 px on closed and opened cards alike, so
   // at the first view's readable zoom (0.75) the text renders at 12 px. Before, cards drew at 12 px
   // and an opened card dropped to 11 px, a few px smaller still once the view fitted a wide band.
   { selector: 'node.card.research', style: { 'font-size': 16, 'text-max-width': '240px' } },
@@ -112,7 +112,7 @@ const STYLE: StylesheetStyle[] = [
   { selector: 'edge.prop, edge.link', style: { 'text-rotation': 'autorotate' } },
   // Named research relations (2026-11-29, research-view.ts). An upward one points at the parent,
   // which sits above, so its arrowhead is on the source end.
-  // Since 2026-12-09 (Step 1) a tree edge's name shows only while one of its cards is selected: on
+  // Since 2026-12-09 a tree edge's name shows only while one of its cards is selected: on
   // the first screen the names ("in front", "result of") repeated what the bands already say.
   { selector: 'edge.rel', style: { label: '', 'text-rotation': 'autorotate', 'line-color': '#94a3b8', 'target-arrow-color': '#94a3b8', color: '#bac2de' } },
   { selector: 'edge.rel.hl', style: { label: 'data(label)' } },
@@ -156,8 +156,8 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   const [detail, setDetail] = useState(false);
   const [stats, setStats] = useState<ScreenStats | null>(null);
   const [layoutError, setLayoutError] = useState<string | null>(null);
-  // The first fold happens once per mounting of the view (2026-12-09, Step 1); a reload after the
-  // owner unfolded something must not fold it again behind his back.
+  // The first fold happens once per mounting of the view (2026-12-09); a reload after the
+  // user unfolded something must not fold it again behind their back.
   const firstFold = useRef(true);
 
   const load = useCallback(async () => {
@@ -169,7 +169,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       if ([...sc.classes.keys()].some((u) => kindOf(u) !== undefined)) {
         const plain = (raw: string) => parseRows(raw)
           .map((r) => Object.fromEntries(Object.entries(r).map(([k, t]) => [k, t.value])));
-        // The awaiting set (2026-12-09, Studio plan v3 Step 1): the one definition, queries/awaiting.rq.
+        // The awaiting set (2026-12-09): the one definition, queries/awaiting.rq.
         const [relRows, stateRows, awaitingRows] = await Promise.all(
           [RELATIONS_QUERY, STATES_QUERY, AWAITING_QUERY].map((q) => mcp.sparqlQuery(q).then(plain)));
         const parents = [...sc.classes.values()].flatMap((ci) => ci.parents.map((p) => [ci.uri, p] as [string, string]));
@@ -321,7 +321,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       if (d.kind === 'group') handlers.current.setInst((prev) => explodeGroup(prev, d.id, infoRef.current));
     });
     (window as unknown as { __oo_cy?: Core }).__oo_cy = cy;
-    // The readout (2026-12-09, Step 1) follows the renderer: every pan, zoom and resize.
+    // The readout (2026-12-09) follows the renderer: every pan, zoom and resize.
     const readStats = () => setStats(screenStats(cy));
     cy.on('viewport resize', readStats);
     (window as unknown as { __oo_stats?: () => ScreenStats }).__oo_stats = () => screenStats(cy);
@@ -343,7 +343,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     const research = mode === 'schema' && cy.nodes().toArray().some((n) => kindOf(n.id()) !== undefined);
     if (mode === 'schema') {
       const c = cy.container();
-      // No fallback width (fix round 1, owner's rule: fail loudly): a research band laid out on a
+      // No fallback width (2026-12-09, design rule: fail loudly): a research band laid out on a
       // canvas with no width throws, and the message is shown over the canvas.
       try {
         packedDagre(cy, c && c.clientHeight > 0 ? c.clientWidth / c.clientHeight : 16 / 9, c?.clientWidth ?? 0);
@@ -358,7 +358,7 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
       cy.layout({ ...DAGRE, rankDir: 'LR', nodeSep: 8, rankSep: 110, edgeSep: 6 } as cytoscape.LayoutOptions).run();
     }
     if (grew && research) {
-      // The first view of a research graph (2026-12-09, Step 1; graph-layout.ts firstView): readable
+      // The first view of a research graph (2026-12-09; graph-layout.ts firstView): readable
       // zoom when everything fits, else the fronts band and its conclusions kept in view.
       const bb = cy.elements().boundingBox({});
       const keep = bandBox(cy, KIND_RANK.front) ?? bb;
@@ -370,11 +370,11 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
   }, [elements, mode, inst.root]);
 
   // A side panel opening or closing changes the canvas without a window resize, which is the only
-  // resize cytoscape listens to (2026-12-09, Step 1). Every graph gets cy.resize(); only a research
-  // graph is re-wrapped (graph-layout.ts rewrapOnResize). Fix round 1: this effect first re-laid out
+  // resize cytoscape listens to (2026-12-09). Every graph gets cy.resize(); only a research
+  // graph is re-wrapped (graph-layout.ts rewrapOnResize). Until 2026-12-09 this effect re-laid out
   // any schema graph, so another ontology lost the positions its user dragged cards to.
-  // Step 2 owns the pan: until its fold store keeps the viewport, the re-wrap here keeps the zoom and
-  // corrects the pan (see rewrapOnResize), which can discard a pan he chose.
+  // A planned fold store owns the pan: until it keeps the viewport, the re-wrap here keeps the zoom and
+  // corrects the pan (see rewrapOnResize), which can discard a pan the user chose.
   useEffect(() => {
     const el = box.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
@@ -415,8 +415,8 @@ export function GraphView({ onNodeSelect, selected }: GraphViewProps) {
     if (seen.size > PALETTE.length) return [];
     const kinds = [...seen].map(([label, color]) => ({ label, color })).sort((a, b) => a.label.localeCompare(b.label, lang));
     // The marks for research records that need the owner, with how many carry each (2026-11-29).
-    // Counted over the whole graph, folded or not (2026-12-09, Step 1): the awaiting number is the
-    // one the session opening gives, not the number of cards that carry a diamond.
+    // Counted over the whole graph, folded or not (2026-12-09): the awaiting number is the
+    // one the research method's own waiting list gives, not the number of cards that carry a diamond.
     const marks = (['awaiting', 'pendingWord', 'rejected'] as const).flatMap((st) => {
       const n = mode === 'schema' ? Object.values(states).filter((x) => x === st).length : 0;
       return n > 0 ? [{ label: `${STATE_LABEL[st]} (${n})`, color: STATE_COLOR[st] }] : [];

@@ -188,7 +188,7 @@ export interface SchemaViewOpts {
 
 /**
  * The state class a card carries: its own state, or the louder one it folds away. Loudness:
- * rejected, awaiting, then pendingWord (2026-12-09, decision 3 c: a quiet ring, never a diamond).
+ * rejected, awaiting, then pendingWord (2026-12-09, a user decision: a quiet ring, never a diamond).
  */
 function markOf(own: ResearchState | undefined, hidden: ResearchState | undefined): string[] {
   const st = own === 'rejected' || hidden === 'rejected' ? 'rejected'
@@ -215,11 +215,11 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
   // for overview first and detail on demand (Shneiderman; synthesis 2026-11-30). What it hides is
   // counted on its card, and the louder state among the hidden records moves onto it, so nothing
   // that needs the owner disappears from view.
-  // Since 2026-12-09 (Studio plan v3, Step 1): a claim is never hidden. Folding a front used to take
+  // Since 2026-12-09 (2026-12-09): a claim is never hidden. Folding a front used to take
   // its conclusions with it, so the first screen showed none of them; now a claim under a folded
   // front stays, marked `attachedTo` that front (the layout stacks it under the card, with no edge
   // of its own). The folded card also counts its hidden results in the awaiting set, the number the
-  // session opening gives per front.
+  // research method's own waiting list gives per front.
   const folded = new Map<string, { n: number; awaiting: number; state?: ResearchState }>();
   const attachedTo = new Map<string, string>();
   const hiddenIn = new Map<string, string>();
@@ -358,7 +358,7 @@ export function schemaElements(s: Schema, o: SchemaViewOpts): ElementDef[] {
 }
 
 /**
- * Links between what is visible, from links between records (Studio plan v3, Step 1, 2026-12-09).
+ * Links between what is visible, from links between records (2026-12-09).
  * `visibleOf` maps a record to the card that stands for it (itself, or the folded card hiding it).
  * Links whose two ends map to one card are dropped; the rest are counted per unordered pair, so
  * a row of folded fronts draws one line per linked pair rather than every citation between them.

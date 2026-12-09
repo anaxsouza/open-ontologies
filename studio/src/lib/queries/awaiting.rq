@@ -1,16 +1,16 @@
-# Results that wait for the owner's word: the one definition the Studio uses (Studio plan v3, Step 1).
+# Results that wait for the user's word: the one definition the Studio uses (2026-12-09).
 #
 # Why this file exists: before it, the Graph view marked every unjudged-by-word record "awaiting"
-# and the sidebar ran its own query, so the two counts and the session opening's
-# "waiting for your word" line disagreed. This is the opening's rule (research-methods brief.py,
+# and the sidebar ran its own query, so the two counts and the research method's
+# own "waiting for your word" list disagreed. This is that method's rule (its session brief,
 # the `waiting` list): a result that no verdict judges, whose experiment is not exploratory. A
-# result with no experiment at all still waits, as it does in the opening.
+# result with no experiment at all still waits, as it does in the method's list.
 # The canvas, the sidebar and the 3D view import this file (`?raw`); a local consistency script
-# runs the same file with rdflib against the opening's own list, so one text is checked, not a copy.
+# runs the same file with rdflib against the method's own list, so one text is checked, not a copy.
 # Decisions: the view class (?v) is returned beside the record id so view-keyed and id-keyed
 # callers share one result; the "/view/" filter keeps only the mirrored view classes, since a
 # record may carry other rdfs:seeAlso links. Verdicts and claims without a word are not here: they
-# get a quieter mark (state 'pendingWord'), the owner's decision 3 (c), 2026-12-09.
+# get a quieter mark (state 'pendingWord'), a user decision, 2026-12-09.
 PREFIX rl: <https://research.invalid/ontology#>
 PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 SELECT ?v ?id WHERE {

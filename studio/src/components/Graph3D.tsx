@@ -68,8 +68,8 @@ function valOf(g: GNode): number {
  * the Graph view is where records are read by name.
  */
 function extras(g: GNode): THREE.Object3D | undefined {
-  // 'pendingWord' (2026-12-09, owner's decision 3 c): a verdict or claim without his word gets a
-  // ring in a quiet grey, so it is seen but not counted with the results that await him.
+  // 'pendingWord' (2026-12-09, a user decision): a verdict or claim without the user's word gets a
+  // ring in a quiet grey, so it is seen but not counted with the results that await the user.
   if (g.state !== 'awaiting' && g.state !== 'rejected' && g.state !== 'pendingWord') return undefined;
   return ringSprite(STATE_COLOR[g.state], Math.cbrt(valOf(g)) * NODE_REL_SIZE);
 }
