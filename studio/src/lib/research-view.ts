@@ -31,11 +31,21 @@ export const KIND_COLOR: Record<string, string> = {
   claim: '#f8fafc',
   failure: '#ef4444',
   root: '#94a3b8',
+  // Note graphs (2026-12-25), see KIND_RANK. The legend groups by name, so `project` cannot be
+  // called what `root` already is. A lesson is amber, not red: red stays for failures.
+  layer: '#94a3b8',
+  project: '#7dd3fc',
+  study: '#facc15',
+  idea: '#fde68a',
+  synthesis: '#c4b5fd',
+  decision: '#34d399',
+  lesson: '#fb923c',
 };
 
 export const KIND_LABEL: Record<string, string> = {
   question: 'research question', side: 'perimeter side', front: 'front', experiment: 'experiment',
   result: 'result', verdict: 'verdict', claim: 'claim', failure: 'rule failure', root: 'project',
+  layer: 'layer', project: 'work project', study: 'study', idea: 'idea', synthesis: 'synthesis', decision: 'decision', lesson: 'lesson',
 };
 
 /** Colour of a kind; a kind this table does not know yet is drawn grey rather than guessed. */
@@ -223,9 +233,16 @@ export function cardText(label: string, max = 40): string {
  * Rule failures take the last layer, a row of findings under the work, so they never push the
  * experiments of a front apart. Rejected: edge bundling (hides which record a link leaves from) and one swimlane per front (a
  * claim fed by five fronts belongs to none).
+ *
+ * Note graphs (2026-12-25): a knowledge base of notes, generated with the same view classes, is drawn
+ * by the same code: layer -> project or study -> syntheses, decisions, lessons, ideas, and the fronts
+ * of a research project it points to. Its ranks share the numbers of the research kinds because the
+ * two only meet at `front`, which sits under a project here and keeps its place there.
+ * Rejected: a second table and a mode switch, for what is one more set of kinds.
  */
 export const KIND_RANK: Record<string, number> = {
   root: -1, question: 0, side: 1, front: 2, experiment: 3, result: 4, verdict: 5, claim: 6, failure: 7,
+  layer: 0, project: 1, study: 2, synthesis: 3, decision: 4, lesson: 5, idea: 6,
 };
 
 /** The parent that carries `child` in the laid-out tree: the nearest layer above it, ties by IRI. */
@@ -254,7 +271,9 @@ export function isCrossLink(a: string, b: string, parentsOf: (x: string) => stri
  * cards (project, question, sides, folded fronts and the conclusions under them) is a first screen
  * the user can read; the whole tree is not. Applied once per mount of the view, never after the
  * user has folded or unfolded anything (a later change makes that survive a reload).
+ * A note graph (2026-12-25) folds its projects and studies for the same reason.
  */
+const FIRST_FOLD = new Set(['front', 'project', 'study']);
 export function initialCollapsed(views: Iterable<string>): Set<string> {
-  return new Set([...views].filter((v) => kindOf(v) === 'front'));
+  return new Set([...views].filter((v) => FIRST_FOLD.has(kindOf(v) ?? '')));
 }

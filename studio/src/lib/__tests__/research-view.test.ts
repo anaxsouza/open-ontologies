@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { awaitingSet, buildRelations, buildStates, cardText, initialCollapsed, kindOf, relationLabel } from '../research-view'
+import { awaitingSet, buildRelations, buildStates, cardText, initialCollapsed, KIND_COLOR, KIND_LABEL, KIND_RANK, kindOf, primaryParent, relationLabel } from '../research-view'
 import { toGraphData } from '../graph3d-model'
 import { buildSchema, schemaElements } from '../graph-model'
 import { parseRows } from '../sparql-rows'
@@ -181,5 +181,29 @@ describe('initialCollapsed', () => {
   it('folds every front and nothing else', () => {
     const F1 = `${V}/front/F-p`, F2 = `${V}/front/F-q`
     expect([...initialCollapsed([V, F1, F2, E1, R1, C1])].sort()).toEqual([F1, F2])
+  })
+})
+
+describe('note graphs', () => {
+  const N = (k: string, i: string) => `https://notes.invalid/view/${k}/${i}`
+  it('gives every ranked kind a colour and a name', () => {
+    for (const k of Object.keys(KIND_RANK)) {
+      expect(KIND_COLOR[k], k).toBeDefined()
+      expect(KIND_LABEL[k], k).toBeDefined()
+    }
+  })
+  it('names every kind differently, since the legend groups by name', () => {
+    expect(new Set(Object.values(KIND_LABEL)).size).toBe(Object.keys(KIND_LABEL).length)
+  })
+  it('hangs each note under its project or study', () => {
+    expect(primaryParent(N('idea', 'i'), [N('study', 's')])).toBe(N('study', 's'))
+    expect(primaryParent(N('front', 'f'), [N('project', 'p')])).toBe(N('project', 'p'))
+    for (const k of ['synthesis', 'decision', 'lesson']) {
+      expect(primaryParent(N(k, 'n'), [N('project', 'p')])).toBe(N('project', 'p'))
+    }
+  })
+  it('first shows layers with projects and studies folded', () => {
+    expect([...initialCollapsed([N('layer', 'l'), N('project', 'p'), N('study', 's'), N('idea', 'i')])])
+      .toEqual([N('project', 'p'), N('study', 's')])
   })
 })
